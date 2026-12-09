@@ -1,0 +1,359 @@
+# ModelNest — Testing Strategy and Evidence
+
+- Status: Phase 00 baseline
+- Last updated: 2026-12-09
+- Related: `AGENTS.md`, `PLAN.md`, `TASKS.md`, `SECURITY.md`, `DEPLOYMENT.md`
+
+## 1. Testing Principles
+
+- Verify behavior, not assumptions.
+- Use the deterministic mock provider for automated tests.
+- Never call paid or rate-limited external APIs by default.
+- Isolate test databases.
+- Record actual commands and outcomes.
+- Never weaken a test to make an implementation pass.
+- Record skipped, unavailable, or failed verification honestly.
+- Tests are part of the Definition of Done.
+
+## 2. Planned Commands
+
+These commands are not yet available because Phase 01 has not been implemented. They will be added to `package.json` and become authoritative only after actual execution.
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:e2e
+pnpm build
+docker compose config
+```
+
+Additional planned commands:
+
+```bash
+pnpm db:generate
+pnpm db:migrate
+pnpm test:integration
+pnpm test:e2e:install
+```
+
+Do not claim any of the above has passed until evidence is recorded here.
+
+## 3. Test Layers
+
+### Unit Tests (Vitest)
+
+Coverage targets:
+
+- Zod request schemas.
+- Model eligibility and free-only policy.
+- Pricing freshness and unknown-cost rejection.
+- Capability matching.
+- Context budgeting and truncation decisions.
+- Message lifecycle transitions.
+- Idempotency key rules.
+- Error normalization.
+- Markdown/link sanitization helpers.
+- Secret redaction.
+- Rate-limit bucket logic.
+- Export serializers.
+- Token estimation boundaries.
+
+Unit tests must not require network access.
+
+### Integration Tests (Vitest + PostgreSQL)
+
+Coverage targets:
+
+- Better Auth schema and password flow.
+- Session creation/expiry/logout.
+- Conversation ownership and CRUD.
+- Message persistence and branch ordering.
+- Idempotency uniqueness.
+- Foreign keys and deletion behavior.
+- Full-text search with Bengali, English, and code content.
+- Stream lifecycle persistence.
+- Cancellation and interruption recovery.
+- Migration from a clean database.
+- Backup/restore at script level where feasible.
+- Rate limiting against a real database.
+- Settings persistence.
+- Usage log correctness.
+
+Use a dedicated test database. Never point tests at production. Clean up test data deterministically.
+
+### End-to-End Tests (Playwright)
+
+Coverage targets:
+
+- Login and logout.
+- Unauthorized redirect/rejection.
+- New conversation and streamed mock response.
+- Reload persistence.
+- Application restart persistence (where test infrastructure supports it).
+- Stop/cancel behavior.
+- Regenerate and edit branch behavior.
+- Conversation rename, pin, archive, delete.
+- Search.
+- Export.
+- Theme switching.
+- Model selector eligibility.
+- Settings persistence.
+- Provider consent flow.
+- Usage evidence display.
+- Mobile layout and sidebar drawer.
+- Keyboard navigation and focus.
+- Markdown/XSS attempt rendering safely.
+
+### External Provider Tests (Opt-in)
+
+- Disabled by default.
+- Require explicit environment opt-in.
+- Use the smallest possible request.
+- Must not run against paid models in normal CI.
+- Must record provider/model, date, observed usage, and cost evidence.
+- Must be skipped if credentials or eligibility are unavailable.
+- A skipped external test is not a pass.
+
+## 4. Test Data and Isolation
+
+- Unit tests use in-memory fixtures.
+- Integration tests use a dedicated PostgreSQL database.
+- E2E tests use a dedicated database and deterministic mock provider.
+- No production data in tests.
+- No real secrets in fixtures.
+- Generated IDs are unique per test run.
+- Test cleanup must not delete unrelated data.
+- Tests should be repeatable and order-independent.
+
+## 5. Required Test Scenarios
+
+### Authentication and Authorization
+
+- Unauthenticated page access.
+- Unauthenticated API access.
+- Invalid login.
+- Login rate limit.
+- Session expiry.
+- Logout invalidation.
+- Cross-owner conversation read/update/delete.
+- Cross-owner message edit/regenerate/export.
+- Public registration route unavailable.
+- Origin/CSRF rejection.
+
+### Persistence
+
+- User message saved before inference.
+- Assistant message exists while streaming.
+- Partial content persisted.
+- Completed response finalized.
+- Incomplete response never marked completed.
+- Refresh persistence.
+- Application/container restart persistence.
+- Conversation deletion behavior.
+- Branch preservation after edit/regeneration.
+- Idempotent duplicate submission.
+- Stale streaming reconciliation.
+
+### AI Gateway and Streaming
+
+- Mock streaming end-to-end.
+- Stop/cancel.
+- Client disconnect.
+- Provider timeout.
+- Provider authentication failure.
+- Provider rate limit.
+- Provider quota error.
+- Provider unavailable.
+- Content policy rejection.
+- Invalid model selection.
+- Missing consent.
+- Disabled provider.
+- No eligible free model.
+- Unknown pricing.
+- Stale pricing.
+- Paid model rejection in free-only mode.
+- Auto mode capability matching.
+- Fallback disabled by default.
+- No fallback after partial stream.
+- Actual provider/model recorded.
+- Estimated vs reported usage.
+
+### Context
+
+- System prompt included and bounded.
+- Output reservation honored.
+- Active branch only.
+- Unrelated conversation excluded.
+- Truncation notice.
+- Manual context reset.
+- Summaries do not alter persistent history.
+- Context window boundary cases.
+
+### Security
+
+- Markdown raw HTML not executed.
+- `javascript:` link blocked.
+- Code fence XSS attempt safe.
+- SQL injection attempts through search/filters.
+- Oversized body rejected.
+- SSRF endpoint configuration rejected.
+- Secret redaction in logs.
+- CSP/headers in production-like run.
+- Session cookie flags.
+- No secrets in client bundle.
+
+### Data Controls
+
+- Markdown export.
+- JSON export full tree.
+- Export ownership.
+- Data deletion confirmation and scope.
+- Backup and restore into an isolated database.
+
+## 6. Accessibility and Responsive Checks
+
+- Keyboard-only navigation through login, chat, sidebar, dialogs, settings.
+- Visible focus states.
+- Dialog focus trap and restoration.
+- Mobile drawer behavior.
+- Screen-reader labels for icon buttons and status.
+- Contrast checks in light/dark themes.
+- Reduced motion.
+- Widths: 360, 390, 768, 1024, 1440px.
+
+Automated accessibility tooling may be added if it does not complicate the stack; manual checks remain required.
+
+## 7. Deployment Verification
+
+- `docker compose config` validates.
+- Containers start with health checks.
+- Database remains unexposed.
+- App runs as non-root.
+- Migrations run from a clean database.
+- SSE works through Nginx with buffering disabled.
+- HTTPS works with valid certificates in the target environment.
+- Backup and restore succeed.
+- Log rotation and restart policies are configured.
+- Resource use is measured on the target or representative environment.
+- Rollback procedure is tested with application image versioning and forward-compatible migrations.
+
+## 8. Phase 00 Verification Evidence
+
+Executed in this documentation phase:
+
+| Check | Command | Actual result |
+|---|---|---|
+| Working directory inspection | `Get-ChildItem -Force` | Empty before documentation creation |
+| Git status | `git rev-parse --is-inside-work-tree` | Failed: not a Git repository |
+| Node version | `node --version` | `v24.11.1` |
+| Corepack version | `corepack --version` | `0.34.2` |
+| npx version | `npx --version` | `11.6.2` |
+| pnpm availability | `pnpm --version` | Command not found |
+| Docker availability | `docker --version` | Command not found |
+| Docker Compose availability | `docker compose version` | Command not found |
+| psql availability | `Get-Command psql` | Command not found |
+| OS | `[System.Environment]::OSVersion.VersionString` | Microsoft Windows NT 10.0.19045.0 |
+
+Documentation validation is recorded in Section 9 after creation.
+
+No application build, unit test, integration test, E2E test, database migration, or deployment has been run because no application exists.
+
+## 9. Documentation Validation Evidence
+
+Executed on 2026-12-09 after all Phase 00 files were created, then re-executed after the deferred backlog was added.
+
+### Required File Presence
+
+Command: PowerShell `Test-Path`/`Get-Item` over the 20 required files.
+
+Actual result:
+
+- Required files: 20
+- Missing: 0
+- Empty: 0
+
+### Relative Link Validation
+
+Command: PowerShell regex scan of all Markdown links, excluding `http:`, `https:`, `mailto:`, and anchor-only links.
+
+Actual result:
+
+- Markdown files scanned: 19
+- Broken relative links: 0
+
+### Task Inventory Parse
+
+Command: PowerShell regex over `docs/TASKS.md` status lines.
+
+Initial scan result (before deferred backlog and final two Phase 00 status updates):
+
+- Active tasks: 80
+- DONE: 15
+- IN_PROGRESS: 2 (the final two documentation/validation tasks being completed)
+- REVIEW: 1
+- TODO: 62
+
+After validation, `MN-P00-016` and `MN-P00-017` were updated to DONE. Sixteen future-scope tasks (`MN-PF-001`–`MN-PF-016`) were then added as `DEFERRED` per the out-of-scope policy. Final tracked summary:
+
+- DONE: 17
+- IN_PROGRESS: 0
+- REVIEW: 1 (`MN-P00-018`)
+- TODO: 62
+- DEFERRED: 16
+- Active MVP tasks: 80
+- Total tracked tasks: 96
+
+### Task Structure Validation
+
+Command: PowerShell regex over task headings and required field labels.
+
+Actual result:
+
+- Task headings: 96
+- Unique task IDs: 96
+- Tasks missing one or more required fields (`Phase`, `Priority`, `Depends on`, `Status`, `Description`, `Acceptance criteria`, `Verification evidence`, `Related files`): 0
+
+### Consistency Review
+
+Manual review confirmed:
+
+- `AGENTS.md`, `TASKS.md`, `PROGRESS.md`, and `HANDOVER.md` agree on Phase 00, active task `MN-P00-018`, and the prohibition on starting Phase 01.
+- `PROGRESS.md` and `TASKS.md` agree on 17 DONE / 1 REVIEW / 62 TODO active tasks plus 16 deferred tasks.
+- Documentation does not claim an application exists.
+- No application test, build, migration, or deployment result is fabricated.
+- `.env.example` contains placeholders only; no real provider keys or auth secrets were added.
+
+### Limitations
+
+- No Markdown linter was available or run.
+- No application test suite exists.
+- No database, container, or deployment check was possible.
+- The repository is not under Git, so no diff/commit validation was performed.
+
+
+## 10. Reporting Rules
+
+For every test run record:
+
+- Date and time.
+- Command.
+- Environment.
+- Pass/fail/skipped counts.
+- Relevant failure output.
+- Related task IDs.
+- Whether follow-up fixes are required.
+
+Do not write “all tests pass” without command evidence. Do not convert skipped external tests into passes.
+
+## 11. Release Test Gate
+
+Phase 07/08 cannot be marked complete until:
+
+- Lint, typecheck, unit, integration, E2E, and build pass.
+- Security scenarios pass.
+- Backup/restore succeeds.
+- `docker compose config` validates.
+- Production-like HTTPS/SSE test succeeds.
+- Known failures are documented and accepted or fixed.
+- Test evidence is present in this file and `PROGRESS.md`.

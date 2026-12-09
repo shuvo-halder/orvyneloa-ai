@@ -1,0 +1,1137 @@
+# ModelNest — Authoritative Task Inventory
+
+- Version: `0.1.0-alpha`
+- Last updated: 2026-12-09
+- Phase: 00 — Planning and Documentation
+- Status summary: **17 DONE, 0 IN_PROGRESS, 1 REVIEW, 62 TODO, 16 DEFERRED**
+- Active task inventory: **80**
+- Deferred backlog: **16**
+- Total tracked tasks: **96**
+
+Allowed statuses: `TODO`, `READY`, `IN_PROGRESS`, `BLOCKED`, `REVIEW`, `DONE`, `DEFERRED`.
+
+Rules:
+
+- This file is authoritative for individual task status.
+- Do not mark a task `DONE` without verified acceptance criteria and recorded evidence.
+- Verification evidence must describe what was actually executed.
+- Unimplemented tasks remain pending.
+- A task may be split, but IDs remain stable and changes are documented.
+- Phase gates cannot be skipped.
+- `PROGRESS.md`, `HANDOVER.md`, and the session log must be updated with status changes.
+
+---
+
+# Phase 00 — Planning and Documentation
+
+## MN-P00-001 — Repository and Environment Audit
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** none
+- **Status:** DONE
+- **Description:** Inspect the workspace, Git state, and available local tooling without modifying existing work.
+- **Acceptance criteria:** Directory contents, Git status, Node/Corepack/npx/pnpm/Docker/psql availability, and OS are recorded honestly.
+- **Verification evidence:** Directory contained 0 entries; not a Git repository; Node `v24.11.1`; Corepack `0.34.2`; npx `11.6.2`; pnpm/Docker/Compose/psql unavailable; Windows 10 `10.0.19045`.
+- **Related files:** `docs/TESTING.md`, `docs/SESSION_LOG.md`
+
+## MN-P00-002 — Create AGENTS.md
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-001
+- **Status:** DONE
+- **Description:** Create concise persistent instructions for all future AI coding agents.
+- **Acceptance criteria:** Includes startup procedure, constraints, commands, testing, security, documentation, Definition of Done, Git rules, and handover protocol; links to detailed docs.
+- **Verification evidence:** `AGENTS.md` created and cross-checked against Phase 00 documentation.
+- **Related files:** `AGENTS.md`
+
+## MN-P00-003 — Create Root Documentation and Environment Template
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-002
+- **Status:** DONE
+- **Description:** Create README, CHANGELOG, and safe `.env.example` placeholders.
+- **Acceptance criteria:** Project status is honest; commands are marked planned; all required env variables are documented with placeholders; no real secrets.
+- **Verification evidence:** Files created; environment template inspected for real credentials; none present.
+- **Related files:** `README.md`, `CHANGELOG.md`, `.env.example`
+
+## MN-P00-004 — Create Product Requirements
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-002
+- **Status:** DONE
+- **Description:** Define goals, scope, users, requirements, user stories, acceptance criteria, and out-of-scope features.
+- **Acceptance criteria:** Requirements cover authentication, chat, providers, free-only policy, persistence, context, streaming, settings, usage, security, and release gates.
+- **Verification evidence:** `docs/PRD.md` created and reviewed for scope consistency.
+- **Related files:** `docs/PRD.md`
+
+## MN-P00-005 — Create Architecture Baseline
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004
+- **Status:** DONE
+- **Description:** Define modular monolith architecture, module boundaries, data flow, streaming, provider gateway, and deployment.
+- **Acceptance criteria:** Components, trust boundaries, chat sequence, failure behavior, and deployment architecture are documented with Mermaid diagrams.
+- **Verification evidence:** `docs/ARCHITECTURE.md` created and aligned with PRD/API/security.
+- **Related files:** `docs/ARCHITECTURE.md`
+
+## MN-P00-006 — Create Database Design
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-005
+- **Status:** DONE
+- **Description:** Define tables, relationships, constraints, indexes, migrations, and data lifecycle.
+- **Acceptance criteria:** Auth, conversations, messages, providers, models, settings, usage, summaries, consents, and rate limits are covered; deletion behavior is explicit; production migration safety is documented.
+- **Verification evidence:** `docs/DATABASE.md` created and checked against architecture/API.
+- **Related files:** `docs/DATABASE.md`
+
+## MN-P00-007 — Create API Contract
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-005, MN-P00-006
+- **Status:** DONE
+- **Description:** Define protected APIs, request/response contracts, error envelope, SSE events, idempotency, and rate limits.
+- **Acceptance criteria:** Auth, conversations, chat, edit/regenerate, providers/models, settings, usage, export/delete, and health are specified.
+- **Verification evidence:** `docs/API.md` created and aligned with database/security design.
+- **Related files:** `docs/API.md`
+
+## MN-P00-008 — Create UI/UX Design System
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004
+- **Status:** DONE
+- **Description:** Define visual direction, routes, layout, tokens, components, states, keyboard behavior, and accessibility.
+- **Acceptance criteria:** Includes light/dark themes, responsive behavior, chat-first layout, model/free-only disclosure, and accessibility requirements.
+- **Verification evidence:** `docs/UI_UX.md` created.
+- **Related files:** `docs/UI_UX.md`
+
+## MN-P00-009 — Create Security and Privacy Model
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004, MN-P00-005, MN-P00-006
+- **Status:** DONE
+- **Description:** Document threat model, trust boundaries, controls, residual risks, and privacy limitations.
+- **Acceptance criteria:** Covers auth, ownership, CSRF, XSS, SSRF, credentials, logging, rate limits, billing limits, backups, and secrets.
+- **Verification evidence:** `docs/SECURITY.md` created and cross-checked with provider/API docs.
+- **Related files:** `docs/SECURITY.md`
+
+## MN-P00-010 — Create Provider Verification Policy
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004, MN-P00-009
+- **Status:** DONE
+- **Description:** Document provider eligibility, pricing verification, configuration, limits, consent, and current state.
+- **Acceptance criteria:** External providers disabled; no invented free models; mock is design-only at Phase 00; verification checklist is complete.
+- **Verification evidence:** `docs/PROVIDERS.md` created; no external claims or credentials added.
+- **Related files:** `docs/PROVIDERS.md`
+
+## MN-P00-011 — Create Testing Strategy
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004 through MN-P00-010
+- **Status:** DONE
+- **Description:** Define test layers, scenarios, commands, isolation, evidence rules, and release gates.
+- **Acceptance criteria:** Covers auth, persistence, streaming, security, context, responsive, migrations, backup/restore, and external-test opt-in.
+- **Verification evidence:** `docs/TESTING.md` created with actual Phase 00 environment evidence and no fabricated application results.
+- **Related files:** `docs/TESTING.md`
+
+## MN-P00-012 — Create Deployment Plan
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-005, MN-P00-009
+- **Status:** DONE
+- **Description:** Document local dev, Docker Compose, Nginx/HTTPS, migrations, backups, restore, rollback, and troubleshooting.
+- **Acceptance criteria:** PostgreSQL is non-public; non-root app; health checks; SSE requirements; no claim that deployment occurred.
+- **Verification evidence:** `docs/DEPLOYMENT.md` created with explicit “not implemented/deployed” status.
+- **Related files:** `docs/DEPLOYMENT.md`
+
+## MN-P00-013 — Create Phase Roadmap
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004
+- **Status:** DONE
+- **Description:** Define phases, dependencies, milestones, risks, and acceptance gates.
+- **Acceptance criteria:** Phase 00 approval gate and Phase 01–08 sequencing are explicit and consistent with TASKS.
+- **Verification evidence:** `docs/PLAN.md` created.
+- **Related files:** `docs/PLAN.md`
+
+## MN-P00-014 — Create Authoritative Task Inventory
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-013
+- **Status:** DONE
+- **Description:** Create 80 stable task IDs with phase, priority, dependencies, description, status, acceptance criteria, evidence, and related files.
+- **Acceptance criteria:** Every task has all required fields; statuses reflect actual evidence; unimplemented work is TODO; Phase 00 approval remains REVIEW.
+- **Verification evidence:** This file created; task fields and statuses reviewed for completeness.
+- **Related files:** `docs/TASKS.md`
+
+## MN-P00-015 — Create Architecture Decision Records
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-004 through MN-P00-013
+- **Status:** DONE
+- **Description:** Record accepted decisions for architecture, auth, free-only policy, streaming, branching, security, deployment, and process.
+- **Acceptance criteria:** Each ADR has ID, date, context, options, decision, reason, consequences, and status.
+- **Verification evidence:** ADR-001 through ADR-020 recorded as accepted.
+- **Related files:** `docs/DECISIONS.md`
+
+## MN-P00-016 — Create Progress, Handover, Session Log, and Known Issues
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-014
+- **Status:** DONE
+- **Description:** Create persistent current-state and continuation documentation with honest evidence.
+- **Acceptance criteria:** PROGRESS/HANDOVER agree on phase, tasks, tests, blockers, Git state, and next action; session log is append-only; known issues are specific.
+- **Verification evidence:** `PROGRESS.md`, `HANDOVER.md`, `SESSION_LOG.md`, and `KNOWN_ISSUES.md` created; phase/task/next-action statements cross-checked during `MN-P00-017`.
+- **Related files:** `docs/PROGRESS.md`, `docs/HANDOVER.md`, `docs/SESSION_LOG.md`, `docs/KNOWN_ISSUES.md`
+
+## MN-P00-017 — Cross-Document Consistency Review
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-002 through MN-P00-016
+- **Status:** DONE
+- **Description:** Validate required files, links, status counts, phase/next-task agreement, and absence of secret values.
+- **Acceptance criteria:** All required Phase 00 files exist and are non-empty; mandatory links resolve; AGENTS/TASKS/PROGRESS/HANDOVER agree; no fabricated test claims or secrets.
+- **Verification evidence:** PowerShell validation executed 2026-12-09: 20/20 required files present, 0 empty, 19 Markdown files scanned, 0 broken relative links, 80 active tasks parsed as 15 DONE + 2 IN_PROGRESS + 1 REVIEW + 62 TODO at scan time; statuses were then finalized to 17 DONE + 1 REVIEW + 62 TODO. A 16-task deferred backlog was then added, bringing total tracked tasks to 96. Final re-validation passed. Details in `docs/TESTING.md`.
+- **Related files:** all Phase 00 documentation
+
+## MN-P00-018 — Phase 00 Review and Approval Gate
+
+- **Phase:** 00
+- **Priority:** P0
+- **Depends on:** MN-P00-017
+- **Status:** REVIEW
+- **Description:** Owner reviews the Phase 00 documentation and approves or requests revisions.
+- **Acceptance criteria:** Owner explicitly approves the documentation baseline; any requested revisions are completed and validated; Phase 01 is not started before approval.
+- **Verification evidence:** Pending owner review. No approval is assumed.
+- **Related files:** all Phase 00 documentation
+
+---
+
+# Phase 01 — Project Foundation
+
+## MN-P01-001 — Scaffold Next.js Application with Pinned pnpm
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P00-018
+- **Status:** TODO
+- **Description:** Activate pinned pnpm through Corepack, scaffold Next.js App Router with TypeScript, and establish the base package scripts. Initialize Git only if separately authorized.
+- **Acceptance criteria:** `package.json`, lockfile, Next.js app, and pnpm version are pinned and recorded; app starts; Git state is honestly reported.
+- **Verification evidence:** None — not executed.
+- **Related files:** `package.json`, `pnpm-lock.yaml`, `src/app/`, `AGENTS.md`
+
+## MN-P01-002 — Configure Strict TypeScript, Lint, and Formatting
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-001
+- **Status:** TODO
+- **Description:** Enable strict TypeScript and configure ESLint/Prettier-compatible project formatting.
+- **Acceptance criteria:** Strict mode is active; no implicit any; lint and format commands exist and pass on scaffold.
+- **Verification evidence:** None — not executed.
+- **Related files:** `tsconfig.json`, ESLint/format configuration, `package.json`
+
+## MN-P01-003 — Configure Tailwind CSS, shadcn/ui, and Design Tokens
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-001
+- **Status:** TODO
+- **Description:** Install and configure Tailwind and shadcn/ui, then encode design tokens from `UI_UX.md`.
+- **Acceptance criteria:** Base styles compile; light/dark tokens exist; a minimal component renders; no brand copying.
+- **Verification evidence:** None — not executed.
+- **Related files:** Tailwind/shadcn config, `src/app/globals.css`, `src/components/ui/`
+
+## MN-P01-004 — Configure Environment Validation
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-001
+- **Status:** TODO
+- **Description:** Validate required server environment variables with Zod and fail safely on insecure production settings.
+- **Acceptance criteria:** Missing/placeholder secrets fail in production; public variables contain no secrets; `.env.example` matches schema.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/validation/env.ts`, `.env.example`
+
+## MN-P01-005 — Configure Vitest Unit Testing
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-001, MN-P01-002
+- **Status:** TODO
+- **Description:** Add Vitest configuration and at least one meaningful smoke test.
+- **Acceptance criteria:** `pnpm test` runs; test results are real; no network required.
+- **Verification evidence:** None — not executed.
+- **Related files:** Vitest config, `tests/unit/`, `package.json`
+
+## MN-P01-006 — Configure Playwright End-to-End Harness
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-001, MN-P01-005
+- **Status:** TODO
+- **Description:** Configure Playwright with a reproducible base URL and test environment.
+- **Acceptance criteria:** Harness installs/runs a smoke test; failures are not suppressed; CI/browser setup documented.
+- **Verification evidence:** None — not executed.
+- **Related files:** Playwright config, `tests/e2e/`, `package.json`
+
+## MN-P01-007 — Configure PostgreSQL, Drizzle, and Initial Migrations
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-001, MN-P01-004
+- **Status:** TODO
+- **Description:** Establish PostgreSQL connection, Drizzle configuration, migration workflow, and initial schema baseline.
+- **Acceptance criteria:** Clean database receives migrations; no production `push`; connection works in the verified environment.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/db/`, `drizzle.config.*`, `drizzle/`, `package.json`
+
+## MN-P01-008 — Docker Development Compose and Foundation Gate
+
+- **Phase:** 01
+- **Priority:** P0
+- **Depends on:** MN-P01-002 through MN-P01-007
+- **Status:** TODO
+- **Description:** Create development Docker Compose for app/PostgreSQL, add `.gitignore`/`.dockerignore`, and run foundation checks.
+- **Acceptance criteria:** `docker compose config` validates; app/database start where Docker exists; all foundation checks are recorded; unavailable checks are stated honestly.
+- **Verification evidence:** None — not executed. Local Docker is currently unavailable.
+- **Related files:** `docker-compose.yml`, `Dockerfile`, `.dockerignore`, `.gitignore`
+
+---
+
+# Phase 02 — Authentication and Persistence
+
+## MN-P02-001 — Integrate Better Auth Schema and Migration
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P01-008
+- **Status:** TODO
+- **Description:** Configure pinned Better Auth and commit its official generated Drizzle schema/migration.
+- **Acceptance criteria:** Auth tables match the pinned version; user ID/FK types are documented; migration applies to a clean database; no guessed auth DDL.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/auth/`, auth schema, `drizzle/`, `docs/DATABASE.md`, ADR-007
+
+## MN-P02-002 — Create Administrator Provisioning Script
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-001
+- **Status:** TODO
+- **Description:** Add an idempotent server-side script to provision the single administrator with safe secret handling.
+- **Acceptance criteria:** No public registration; password hashing delegated to Better Auth; secrets not logged; refuses unsafe duplicate production provisioning; docs updated.
+- **Verification evidence:** None — not executed.
+- **Related files:** `scripts/`, auth module, `.env.example`, `README.md`
+
+## MN-P02-003 — Implement Login/Logout UI and Auth Routes
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-001, MN-P02-002
+- **Status:** TODO
+- **Description:** Build private login/logout flows and Better Auth route integration.
+- **Acceptance criteria:** Owner can log in/out; generic errors; public signup unavailable; secure cookies in production.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/app/login/`, auth route handler, auth UI components
+
+## MN-P02-004 — Implement Server Guards, Ownership Checks, and Origin Validation
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-003
+- **Status:** TODO
+- **Description:** Add server-side session helpers, ownership helpers, and origin/CSRF checks for custom mutations.
+- **Acceptance criteria:** Every protected page/API verifies authorization server-side; middleware is UX-only; cross-owner access denied; tests added.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/auth/`, `src/lib/security/`, protected routes
+
+## MN-P02-005 — Implement PostgreSQL-Backed Rate Limiting
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-004
+- **Status:** TODO
+- **Description:** Add hashed login/API rate-limit buckets without Redis.
+- **Acceptance criteria:** Login attempts limited; chat/general limits configurable; expiry cleanup; safe behavior tested.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/security/rate-limit.ts`, `rate_limits` schema
+
+## MN-P02-006 — Implement Conversation Repositories and CRUD API
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-005
+- **Status:** TODO
+- **Description:** Add owner-scoped conversation repository and API for list/create/read/update/delete.
+- **Acceptance criteria:** Ownership enforced; validation; pagination; pin/archive/title fields; integration tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/db/`, `src/app/api/conversations/`, validation schemas
+
+## MN-P02-007 — Implement Message Repository and Persistence Foundation
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-006
+- **Status:** TODO
+- **Description:** Implement message storage, ordering, parent relationships, and conversation linkage.
+- **Acceptance criteria:** Messages persist chronologically; ownership via conversation; parent invariants tested; no streaming lifecycle yet beyond foundation.
+- **Verification evidence:** None — not executed.
+- **Related files:** message schema/repository, `src/app/api/conversations/`
+
+## MN-P02-008 — Add Authentication, Authorization, and Ownership Test Suite
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-002 through MN-P02-007
+- **Status:** TODO
+- **Description:** Test authentication and resource isolation at API/integration level.
+- **Acceptance criteria:** Unauthorized, cross-owner, session expiry, logout, rate limit, and origin tests pass.
+- **Verification evidence:** None — not executed.
+- **Related files:** `tests/integration/`, `tests/e2e/`
+
+## MN-P02-009 — Verify Persistence Across Restart and Phase Gate
+
+- **Phase:** 02
+- **Priority:** P0
+- **Depends on:** MN-P02-008
+- **Status:** TODO
+- **Description:** Verify conversations/messages survive application/container restart and run Phase 02 gate checks.
+- **Acceptance criteria:** Restart persistence evidenced; auth isolation evidenced; docs/progress/handover updated.
+- **Verification evidence:** None — not executed.
+- **Related files:** test evidence, `docs/PROGRESS.md`, `docs/HANDOVER.md`
+
+---
+
+# Phase 03 — Chat Workspace
+
+## MN-P03-001 — Build Responsive Application Shell
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P02-009
+- **Status:** TODO
+- **Description:** Implement the chat-first app shell, header, content area, and mobile/desktop layouts.
+- **Acceptance criteria:** Responsive at target widths; accessible landmarks; no decorative dashboard clutter.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/app/`, `src/components/`, layout components
+
+## MN-P03-002 — Build Sidebar, Grouping, and Search
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-001, MN-P02-006
+- **Status:** TODO
+- **Description:** Implement collapsible sidebar, date groups, pinned group, archived filter, and conversation search.
+- **Acceptance criteria:** Search uses owned data; grouping correct; mobile drawer and keyboard support; empty/loading/error states.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/components/sidebar/`, search API integration
+
+## MN-P03-003 — Implement Conversation Management UI
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-002, MN-P02-006
+- **Status:** TODO
+- **Description:** Add rename, pin/unpin, archive/unarchive, and delete actions with confirmation.
+- **Acceptance criteria:** Actions persist; ownership enforced; accessible dialogs; destructive action confirmation.
+- **Verification evidence:** None — not executed.
+- **Related files:** sidebar/conversation components, API clients
+
+## MN-P03-004 — Implement Composer, Message List, and State Handling
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-003, MN-P02-007
+- **Status:** TODO
+- **Description:** Build multiline composer, message rendering shell, empty/loading/error/interrupted states, and scroll behavior.
+- **Acceptance criteria:** Enter/Shift+Enter behavior; disabled reasons; stop control placeholder; accessible labels; mobile usability.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/components/chat/`, composer components
+
+## MN-P03-005 — Implement Safe Markdown and Shiki Code Blocks
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-004
+- **Status:** TODO
+- **Description:** Render Markdown without raw HTML, add Shiki highlighting and copy-code actions.
+- **Acceptance criteria:** XSS attempts safe; dangerous links blocked; code copy works; mobile code scrolling; tests added.
+- **Verification evidence:** None — not executed.
+- **Related files:** Markdown/code components, sanitization utilities, tests
+
+## MN-P03-006 — Implement Themes, Keyboard Shortcuts, and Accessibility
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-004
+- **Status:** TODO
+- **Description:** Add light/dark/system theme, focus states, keyboard shortcuts, reduced motion, and accessibility improvements.
+- **Acceptance criteria:** Theme persists; focus visible; shortcuts do not fire while typing; accessible dialogs/menus.
+- **Verification evidence:** None — not executed.
+- **Related files:** theme provider, chat shell, UI components
+
+## MN-P03-007 — Implement Minimal Mock Chat Persistence Path
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-004, MN-P03-005, MN-P02-007
+- **Status:** TODO
+- **Description:** Create a development-only deterministic mock path that persists a user and assistant message so the UI works before the full gateway.
+- **Acceptance criteria:** Clearly labeled mock data; no external provider; messages persist; temporary path is documented for replacement in Phase 04.
+- **Verification evidence:** None — not executed.
+- **Related files:** mock chat route/service, chat components, ADR-019
+
+## MN-P03-008 — Chat Workspace E2E and Phase Gate
+
+- **Phase:** 03
+- **Priority:** P0
+- **Depends on:** MN-P03-001 through MN-P03-007
+- **Status:** TODO
+- **Description:** Run responsive, accessibility, search, persistence, and mock chat E2E tests; complete phase gate.
+- **Acceptance criteria:** Workspace works at mobile/desktop widths; mock path persists; docs/progress/handover updated with actual evidence.
+- **Verification evidence:** None — not executed.
+- **Related files:** `tests/e2e/`, `docs/TESTING.md`, `docs/PROGRESS.md`
+
+---
+
+# Phase 04 — AI Gateway and Streaming
+
+## MN-P04-001 — Define Provider Adapter Interface and Normalized Events
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P03-008
+- **Status:** TODO
+- **Description:** Define provider-independent request, stream event, usage, finish, and error contracts.
+- **Acceptance criteria:** No React/repository imports in adapters; types narrow; cancellation signal supported; documented.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/providers/`, `src/types/`
+
+## MN-P04-002 — Implement Deterministic Mock Provider
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-001
+- **Status:** TODO
+- **Description:** Implement mock streaming, usage, delay, cancellation, and failure modes.
+- **Acceptance criteria:** Fully deterministic; no network; tests cover completion/error/cancel; mock data labeled.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/providers/mock/`, tests
+
+## MN-P04-003 — Implement OpenAI-Compatible Adapter
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-001
+- **Status:** TODO
+- **Description:** Implement an allowlisted HTTPS OpenAI-compatible adapter with normalized streaming/errors and server-only credentials.
+- **Acceptance criteria:** Endpoint validation; no arbitrary URL; timeout/cancel; safe error mapping; tests use a local mock server only.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/providers/openai-compatible/`, env config, tests
+
+## MN-P04-004 — Implement Provider and Model Registry
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-002
+- **Status:** TODO
+- **Description:** Seed and manage provider/model metadata, capabilities, context limits, enabled state, and verification data.
+- **Acceptance criteria:** Mock models available; external disabled; registry matches schema; capability metadata validated.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/router/`, `ai_providers`, `ai_models`, seeds
+
+## MN-P04-005 — Implement Fail-Closed Free-Only Eligibility
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-004
+- **Status:** TODO
+- **Description:** Implement eligibility for enabled, consented, capability-matched, context-fit, verified-free, non-stale models.
+- **Acceptance criteria:** Unknown/paid/stale/disabled/denied models ineligible; auto mode never selects paid; unit tests cover boundaries.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/router/`, tests, `docs/PROVIDERS.md`
+
+## MN-P04-006 — Implement SSE Chat Orchestrator and Message Lifecycle
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-002, MN-P04-003, MN-P04-005
+- **Status:** TODO
+- **Description:** Implement `/api/chat` SSE, user/assistant persistence, idempotency, partial checkpoints, and terminal states.
+- **Acceptance criteria:** Lifecycle correct; duplicate submission safe; no incomplete `completed`; provider/model recorded; integration tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/streaming/`, `src/app/api/chat/`, tests
+
+## MN-P04-007 — Implement Cancellation, Timeouts, and Interrupted Recovery
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-006
+- **Status:** TODO
+- **Description:** Add abort propagation, idle/request timeouts, stale-stream reconciliation, and safe retry policy.
+- **Acceptance criteria:** Stop yields `cancelled`; disconnect does not become `completed`; stale streams become `interrupted`; no automatic midstream fallback.
+- **Verification evidence:** None — not executed.
+- **Related files:** streaming module, chat route, recovery job/service, tests
+
+## MN-P04-008 — Build Model Selector, Consent, and Fallback UI
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-005, MN-P04-006
+- **Status:** TODO
+- **Description:** Implement manual/auto selection, eligibility reasons, provider consent, free-only indicators, and fallback settings UI foundation.
+- **Acceptance criteria:** Ineligible models disabled with reason; consent recorded; no silent fallback; provider identity visible.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/components/chat/`, settings components, provider APIs
+
+## MN-P04-009 — Implement Usage Logging and Gateway Test Gate
+
+- **Phase:** 04
+- **Priority:** P0
+- **Depends on:** MN-P04-006 through MN-P04-008
+- **Status:** TODO
+- **Description:** Record request usage evidence and run gateway/streaming test gate.
+- **Acceptance criteria:** Reported vs estimated values distinct; latency/status/error/provider/model recorded; tests pass; Phase 04 docs updated.
+- **Verification evidence:** None — not executed.
+- **Related files:** `usage_logs`, gateway tests, `docs/TESTING.md`, `docs/PROGRESS.md`
+
+---
+
+# Phase 05 — Context and Advanced Chat
+
+## MN-P05-001 — Implement Token Estimation and Context Budgeting
+
+- **Phase:** 05
+- **Priority:** P0
+- **Depends on:** MN-P04-009
+- **Status:** TODO
+- **Description:** Build conservative token estimation, output reservation, system prompt budget, safety margin, and active-branch selection.
+- **Acceptance criteria:** Never sends unrelated conversations; complete history preserved; boundary tests; truncation deterministic.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/lib/ai/context/`, tests
+
+## MN-P05-002 — Add Context Truncation Notice and Manual Reset
+
+- **Phase:** 05
+- **Priority:** P1
+- **Depends on:** MN-P05-001
+- **Status:** TODO
+- **Description:** Inform the user when older context is omitted and provide manual context reset.
+- **Acceptance criteria:** Notice is accurate; reset does not delete history; UI accessible; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** context builder, chat UI, conversation settings
+
+## MN-P05-003 — Implement Optional Summarization
+
+- **Phase:** 05
+- **Priority:** P2
+- **Depends on:** MN-P05-002
+- **Status:** TODO
+- **Description:** Add optional summaries for older active-branch segments with explicit consent and attribution.
+- **Acceptance criteria:** Summary cannot replace history; bounded cost/free policy respected; disabled by default if reliable implementation unavailable; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** `conversation_summaries`, context module, tests
+
+## MN-P05-004 — Implement Message Branching API and UI
+
+- **Phase:** 05
+- **Priority:** P0
+- **Depends on:** MN-P04-009
+- **Status:** TODO
+- **Description:** Implement branch creation, active leaf updates, and branch navigation UI.
+- **Acceptance criteria:** Old branches preserved; active path deterministic; parent/conversation invariants; export compatibility.
+- **Verification evidence:** None — not executed.
+- **Related files:** message repository/API, chat UI, tests
+
+## MN-P05-005 — Implement Edit and Regenerate Flows
+
+- **Phase:** 05
+- **Priority:** P0
+- **Depends on:** MN-P05-004
+- **Status:** TODO
+- **Description:** Add user-message editing and assistant regeneration as new branches with streaming.
+- **Acceptance criteria:** Original immutable; new branch streams; ownership/idempotency; tests for edit/regenerate.
+- **Verification evidence:** None — not executed.
+- **Related files:** message APIs, chat orchestrator, chat UI, tests
+
+## MN-P05-006 — Implement Markdown and JSON Export
+
+- **Phase:** 05
+- **Priority:** P0
+- **Depends on:** MN-P05-004
+- **Status:** TODO
+- **Description:** Export active branch as Markdown and complete tree as JSON.
+- **Acceptance criteria:** Ownership; safe filenames; no secrets; branch/attribution included; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** export service/API, tests, ADR-014
+
+## MN-P05-007 — Implement Interrupted-Stream Recovery and Safe Retry
+
+- **Phase:** 05
+- **Priority:** P0
+- **Depends on:** MN-P04-007, MN-P05-005
+- **Status:** TODO
+- **Description:** Add recovery for stale streams and controlled retry/regeneration paths.
+- **Acceptance criteria:** Stale state reconciled; partial content preserved; no duplicate provider calls; UI clearly distinguishes retry from completed.
+- **Verification evidence:** None — not executed.
+- **Related files:** recovery service, chat UI, tests
+
+## MN-P05-008 — Context, Branching, and Recovery Phase Gate
+
+- **Phase:** 05
+- **Priority:** P0
+- **Depends on:** MN-P05-001 through MN-P05-007
+- **Status:** TODO
+- **Description:** Run integration/E2E tests for continuity across refresh, model change, restart, branch/edit, and recovery.
+- **Acceptance criteria:** All targeted tests pass; docs/progress/handover updated; no fabricated evidence.
+- **Verification evidence:** None — not executed.
+- **Related files:** test suites, `docs/TESTING.md`, `docs/PROGRESS.md`
+
+---
+
+# Phase 06 — Settings and Usage
+
+## MN-P06-001 — Implement Settings Persistence, API, and UI
+
+- **Phase:** 06
+- **Priority:** P0
+- **Depends on:** MN-P05-008
+- **Status:** TODO
+- **Description:** Build general settings page/API for defaults, theme, free-only, fallback, and data controls.
+- **Acceptance criteria:** Settings persist; validation; free-only default; explicit confirmation for risky changes; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** `src/app/settings/`, settings API, `user_settings`
+
+## MN-P06-002 — Implement Provider Management and Consent UI
+
+- **Phase:** 06
+- **Priority:** P0
+- **Depends on:** MN-P06-001
+- **Status:** TODO
+- **Description:** Build provider status, verification, enable/disable, and consent management.
+- **Acceptance criteria:** External providers disabled by default; credentials never displayed; consent recorded/revoked; safe metadata edit.
+- **Verification evidence:** None — not executed.
+- **Related files:** provider settings UI/API, `provider_consents`
+
+## MN-P06-003 — Implement Model Management and Verification Metadata UI
+
+- **Phase:** 06
+- **Priority:** P0
+- **Depends on:** MN-P06-002
+- **Status:** TODO
+- **Description:** Build model enable/disable, capability, context, and pricing verification display/edit rules.
+- **Acceptance criteria:** Unknown/stale not free; source/date required; no arbitrary endpoint; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** model settings UI/API, `ai_models`
+
+## MN-P06-004 — Implement System Prompt, Context, and Output Controls
+
+- **Phase:** 06
+- **Priority:** P1
+- **Depends on:** MN-P06-001
+- **Status:** TODO
+- **Description:** Add bounded system prompt, context limit, output limit, and reset controls.
+- **Acceptance criteria:** Limits safe per model; unsupported parameters hidden; reset preserves history; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** settings UI/API, context config, tests
+
+## MN-P06-005 — Implement Usage Overview and Quota Error Handling
+
+- **Phase:** 06
+- **Priority:** P0
+- **Depends on:** MN-P04-009, MN-P06-001
+- **Status:** TODO
+- **Description:** Build usage overview with reported/estimated distinction, latency, errors, and provider quota evidence.
+- **Acceptance criteria:** No invented quotas; distinct labels; bounded date range; tests.
+- **Verification evidence:** None — not executed.
+- **Related files:** usage page/API, `usage_logs`, tests
+
+## MN-P06-006 — Implement Privacy Export/Deletion and Settings Phase Gate
+
+- **Phase:** 06
+- **Priority:** P0
+- **Depends on:** MN-P06-001 through MN-P06-005
+- **Status:** TODO
+- **Description:** Add data export/deletion with explicit confirmation and run settings E2E/gate.
+- **Acceptance criteria:** Ownership; typed confirmation for deletion; usage metadata behavior matches ADR-017; tests; docs updated.
+- **Verification evidence:** None — not executed.
+- **Related files:** data settings UI/API, tests, ADR-017
+
+---
+
+# Phase 07 — Production Readiness
+
+## MN-P07-001 — Complete Security Review and Fixes
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P06-006
+- **Status:** TODO
+- **Description:** Review auth, ownership, CSRF, XSS, SSRF, secrets, headers, rate limits, and billing policy; fix findings.
+- **Acceptance criteria:** Release-blocking findings fixed or explicitly accepted; evidence recorded; no secret exposure.
+- **Verification evidence:** None — not executed.
+- **Related files:** `docs/SECURITY.md`, `docs/KNOWN_ISSUES.md`, security tests
+
+## MN-P07-002 — Complete Integration Test Suite
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-001
+- **Status:** TODO
+- **Description:** Finish database/API integration tests including migrations, lifecycle, ownership, rate limits, and free-only enforcement.
+- **Acceptance criteria:** Required scenarios pass; skipped tests documented; no weakened assertions.
+- **Verification evidence:** None — not executed.
+- **Related files:** `tests/integration/`, `docs/TESTING.md`
+
+## MN-P07-003 — Complete Release E2E Suite
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-002
+- **Status:** TODO
+- **Description:** Finish Playwright coverage for login, chat, persistence, edit/regenerate, export, settings, and responsive behavior.
+- **Acceptance criteria:** Release E2E suite passes against mock provider; artifacts/results recorded.
+- **Verification evidence:** None — not executed.
+- **Related files:** `tests/e2e/`, `docs/TESTING.md`
+
+## MN-P07-004 — Build Production Dockerfile
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-001
+- **Status:** TODO
+- **Description:** Create a multi-stage, non-root production image with only required runtime assets.
+- **Acceptance criteria:** Image builds; runs as non-root; no secrets in layers; health check; image size/resource measured.
+- **Verification evidence:** None — not executed.
+- **Related files:** `Dockerfile`, `.dockerignore`
+
+## MN-P07-005 — Create Production Docker Compose Stack
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-004
+- **Status:** TODO
+- **Description:** Create app/database/optional Nginx Compose stack with private networks and persistent volume.
+- **Acceptance criteria:** `docker compose config` validates; DB has no public port; health/restart/logging configured; no unrelated services touched.
+- **Verification evidence:** None — not executed. Local Docker unavailable.
+- **Related files:** `docker-compose.yml`, environment configuration
+
+## MN-P07-006 — Configure Nginx, HTTPS, and SSE
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-005
+- **Status:** TODO
+- **Description:** Configure reverse proxy, TLS, security headers, request limits, and unbuffered SSE.
+- **Acceptance criteria:** HTTPS works; HTTP redirects; SSE streams incrementally; headers verified; existing-proxy integration documented.
+- **Verification evidence:** None — not executed.
+- **Related files:** `nginx/`, `docs/DEPLOYMENT.md`
+
+## MN-P07-007 — Implement and Test Backup/Restore
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-005
+- **Status:** TODO
+- **Description:** Create backup/restore scripts and verify restore into an isolated database.
+- **Acceptance criteria:** Backup created; restore succeeds; app reads restored data; no production overwrite; evidence recorded.
+- **Verification evidence:** None — not executed.
+- **Related files:** `scripts/`, `docs/DEPLOYMENT.md`, `docs/TESTING.md`
+
+## MN-P07-008 — Verify Health Checks, Rollback, and Resource Use
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-005, MN-P07-007
+- **Status:** TODO
+- **Description:** Validate health checks, application rollback, migration compatibility, and measured resource usage.
+- **Acceptance criteria:** Health/rollback procedures tested; memory/CPU measured on representative environment; docs reflect actual values.
+- **Verification evidence:** None — not executed.
+- **Related files:** health route, Compose config, `docs/DEPLOYMENT.md`, `docs/PROGRESS.md`
+
+## MN-P07-009 — Dependency Audit and Production Readiness Gate
+
+- **Phase:** 07
+- **Priority:** P0
+- **Depends on:** MN-P07-001 through MN-P07-008
+- **Status:** TODO
+- **Description:** Audit dependencies, run all release checks, and close or accept remaining issues.
+- **Acceptance criteria:** Lint/typecheck/unit/integration/E2E/build pass; compose config valid; security/backup checks pass; known issues recorded.
+- **Verification evidence:** None — not executed.
+- **Related files:** lockfile, audit output, `docs/TESTING.md`, `docs/PROGRESS.md`
+
+---
+
+# Phase 08 — Release
+
+## MN-P08-001 — Audit Task Statuses and Release Scope
+
+- **Phase:** 08
+- **Priority:** P0
+- **Depends on:** MN-P07-009
+- **Status:** TODO
+- **Description:** Review every task, evidence, dependency, deferred item, and release blocker.
+- **Acceptance criteria:** No unverified task marked DONE; deferred scope explicit; release blockers identified.
+- **Verification evidence:** None — not executed.
+- **Related files:** `docs/TASKS.md`, `docs/PROGRESS.md`
+
+## MN-P08-002 — Finalize Documentation Consistency
+
+- **Phase:** 08
+- **Priority:** P0
+- **Depends on:** MN-P08-001
+- **Status:** TODO
+- **Description:** Align PRD, architecture, database, API, security, deployment, testing, and handover with implementation.
+- **Acceptance criteria:** No contradictory claims; links valid; actual commands/results recorded; limitations accurate.
+- **Verification evidence:** None — not executed.
+- **Related files:** all documentation
+
+## MN-P08-003 — Finalize CHANGELOG, README, and Deployment Guide
+
+- **Phase:** 08
+- **Priority:** P0
+- **Depends on:** MN-P08-002
+- **Status:** TODO
+- **Description:** Update release notes, project overview, commands, and deployment procedures with verified information.
+- **Acceptance criteria:** No planned command presented as available unless true; release notes accurate; deployment steps tested.
+- **Verification evidence:** None — not executed.
+- **Related files:** `CHANGELOG.md`, `README.md`, `docs/DEPLOYMENT.md`
+
+## MN-P08-004 — Validate Release Candidate
+
+- **Phase:** 08
+- **Priority:** P0
+- **Depends on:** MN-P08-003
+- **Status:** TODO
+- **Description:** Run final lint, typecheck, tests, build, compose, security, backup, and smoke checks on the release candidate.
+- **Acceptance criteria:** All required checks pass; evidence recorded; no unresolved release blocker.
+- **Verification evidence:** None — not executed.
+- **Related files:** release evidence, `docs/TESTING.md`, `docs/PROGRESS.md`
+
+## MN-P08-005 — Final Handover and Versioned Release Approval
+
+- **Phase:** 08
+- **Priority:** P0
+- **Depends on:** MN-P08-004
+- **Status:** TODO
+- **Description:** Produce final handover, tag/version only with authorization, and obtain release approval.
+- **Acceptance criteria:** Handover complete; version documented; Git tag/commit only if authorized; no live deployment without approval.
+- **Verification evidence:** None — not executed.
+- **Related files:** `docs/HANDOVER.md`, `docs/PROGRESS.md`, `CHANGELOG.md`, `AGENTS.md`
+
+---
+
+# Deferred Backlog — Future Scope
+
+These tasks are explicitly outside the MVP. They are tracked so future agents do not accidentally implement them. They require a new product decision, security review, and explicit owner approval before moving to `READY`. They are excluded from active MVP completion calculations.
+
+## MN-PF-001 — SaaS Billing and Subscriptions
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New product decision and ADR
+- **Status:** DEFERRED
+- **Description:** Add subscriptions, plans, payment processing, and billing.
+- **Acceptance criteria:** Not applicable until separately approved; no billing code may be added under the personal MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`, `docs/PLAN.md`
+
+## MN-PF-002 — Public User Registration
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New product decision and security architecture
+- **Status:** DEFERRED
+- **Description:** Allow public account creation.
+- **Acceptance criteria:** Not applicable until approval; registration must remain disabled in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md` and `SECURITY.md`.
+- **Related files:** `docs/PRD.md`, `docs/SECURITY.md`
+
+## MN-PF-003 — Multi-Tenant Workspaces
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New product decision and tenancy design
+- **Status:** DEFERRED
+- **Description:** Support teams, organizations, invitations, and tenant isolation.
+- **Acceptance criteria:** Not applicable until approval; single-owner isolation remains the MVP model.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`, `docs/DATABASE.md`
+
+## MN-PF-004 — Local LLM Hosting or Ollama
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New infrastructure decision
+- **Status:** DEFERRED
+- **Description:** Run local inference, model weights, or GPU workloads.
+- **Acceptance criteria:** Not applicable until approval; ModelNest remains cloud-inference-only in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`, `docs/ARCHITECTURE.md`
+
+## MN-PF-005 — Autonomous Tool Execution
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New threat model and sandbox architecture
+- **Status:** DEFERRED
+- **Description:** Allow models to execute tools or actions autonomously.
+- **Acceptance criteria:** Not applicable until approval; no tool execution exists in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md` and `SECURITY.md`.
+- **Related files:** `docs/PRD.md`, `docs/SECURITY.md`
+
+## MN-PF-006 — RAG, Embeddings, and Vector Search
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New retrieval architecture and storage decision
+- **Status:** DEFERRED
+- **Description:** Add semantic retrieval, document ingestion, embeddings, and vector databases.
+- **Acceptance criteria:** Not applicable until approval; MVP search remains PostgreSQL full-text search.
+- **Verification evidence:** None — deferred by ADR-012.
+- **Related files:** `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`
+
+## MN-PF-007 — Voice Chat
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New media/security design
+- **Status:** DEFERRED
+- **Description:** Add speech input/output.
+- **Acceptance criteria:** Not applicable until approval; no voice features in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`
+
+## MN-PF-008 — Image Generation
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** Provider/image safety design
+- **Status:** DEFERRED
+- **Description:** Generate or edit images through external providers.
+- **Acceptance criteria:** Not applicable until approval; text chat only in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`
+
+## MN-PF-009 — Web Browsing
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** SSRF and content-safety review
+- **Status:** DEFERRED
+- **Description:** Allow models or users to retrieve web content.
+- **Acceptance criteria:** Not applicable until approval; no browsing in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`, `docs/SECURITY.md`
+
+## MN-PF-010 — Plugin and Extension Marketplace
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** Sandbox/security architecture
+- **Status:** DEFERRED
+- **Description:** Support third-party plugins or extensions.
+- **Acceptance criteria:** Not applicable until approval; no plugin system in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`, `docs/SECURITY.md`
+
+## MN-PF-011 — Complex Workflow Automation
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New orchestration design
+- **Status:** DEFERRED
+- **Description:** Add multi-step workflows, automation, and scheduling.
+- **Acceptance criteria:** Not applicable until approval; no workflow engine in the MVP.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`
+
+## MN-PF-012 — Encrypted Runtime Credential Management
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** Security design and key-management ADR
+- **Status:** DEFERRED
+- **Description:** Allow provider credentials to be edited at runtime with authenticated encryption.
+- **Acceptance criteria:** Not applicable until approval; MVP credentials remain server environment variables.
+- **Verification evidence:** None — deferred by ADR-003.
+- **Related files:** `docs/SECURITY.md`, `docs/DECISIONS.md`
+
+## MN-PF-013 — Provider-Specific Exact Tokenizers
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New dependency evaluation and ADR
+- **Status:** DEFERRED
+- **Description:** Replace or augment conservative estimation with exact provider tokenizers.
+- **Acceptance criteria:** Not applicable until approval; current plan uses conservative estimation.
+- **Verification evidence:** None — deferred by ADR-013.
+- **Related files:** `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`
+
+## MN-PF-014 — Horizontal Scaling and Job Queue
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** New scaling architecture
+- **Status:** DEFERRED
+- **Description:** Add multiple app instances, queued work, and distributed coordination.
+- **Acceptance criteria:** Not applicable until approval; deployment remains a single instance.
+- **Verification evidence:** None — deferred by ADR-001/ADR-002.
+- **Related files:** `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`
+
+## MN-PF-015 — Public API or Third-Party Integrations
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** API versioning/security design
+- **Status:** DEFERRED
+- **Description:** Expose a public API or integrations for external clients.
+- **Acceptance criteria:** Not applicable until approval; current APIs are private to the owner UI.
+- **Verification evidence:** None — deferred by `PRD.md`.
+- **Related files:** `docs/PRD.md`, `docs/API.md`
+
+## MN-PF-016 — S3-Compatible Backup Storage
+
+- **Phase:** Deferred
+- **Priority:** P3
+- **Depends on:** Deployment/storage decision
+- **Status:** DEFERRED
+- **Description:** Store encrypted backups in S3-compatible object storage.
+- **Acceptance criteria:** Not applicable until approval; MVP uses local protected backups.
+- **Verification evidence:** None — deferred by `docs/DEPLOYMENT.md`.
+- **Related files:** `docs/DEPLOYMENT.md`, `docs/ARCHITECTURE.md`
+
+---
+
+## Status Summary
+
+| Status | Count |
+|---|---:|
+| DONE | 17 |
+| IN_PROGRESS | 0 |
+| REVIEW | 1 |
+| TODO | 62 |
+| BLOCKED | 0 |
+| READY | 0 |
+| DEFERRED | 16 |
+| **Active tasks** | **80** |
+| **Total tracked** | **96** |
+
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 17 DONE, 1 REVIEW, 62 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

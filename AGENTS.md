@@ -1,0 +1,212 @@
+# AGENTS.md — ModelNest Persistent Agent Instructions
+
+ModelNest is a self-hosted, single-user, multi-model AI chat application. It is a lightweight modular monolith built with Next.js, TypeScript, PostgreSQL, Drizzle ORM, Better Auth, Tailwind CSS, shadcn/ui, and the Vercel AI SDK. It uses external cloud AI APIs only; it does not run local inference.
+
+This file is the concise operating contract for every AI coding agent. Detailed requirements live in `docs/`; do not duplicate them here.
+
+## Current Repository State
+
+- Version: `0.1.0-alpha`
+- Phase: Phase 00 — Planning and Documentation
+- Application implementation: not started
+- Documentation: created, awaiting user review (`MN-P00-018`, status `REVIEW`)
+- Git: not initialized at the time of writing
+- Do not start Phase 01 until Phase 00 is reviewed and explicitly approved.
+
+Authoritative live state is in `docs/PROGRESS.md` and `docs/HANDOVER.md`.
+
+## Mandatory Session Startup Procedure
+
+1. Read this file.
+2. Read `docs/HANDOVER.md`.
+3. Read `docs/PROGRESS.md`.
+4. Read `docs/TASKS.md`.
+5. Read the relevant requirements in `docs/PRD.md` and decisions in `docs/DECISIONS.md`.
+6. Inspect Git status and recent commits, if Git exists.
+7. Inspect the source files related to the active task.
+8. Compare recorded progress with the actual working tree.
+9. Identify the next eligible unfinished task.
+10. Present a concise execution plan before modifying files.
+
+Never assume the working tree is clean. Preserve user changes. Never recreate completed work merely because a new agent started.
+
+## Architecture Constraints
+
+- Keep the **lightweight modular monolith** architecture.
+- Next.js App Router serves both UI and protected API route handlers.
+- PostgreSQL is the only stateful application datastore for the MVP.
+- Do not add Redis, Kubernetes, a vector database, or unnecessary microservices.
+- Do not require Ollama, local LLM inference, a GPU, or model weights.
+- Provider credentials remain server-side environment variables for the MVP.
+- Browser clients must never call AI providers directly.
+- All protected pages and APIs require server-side authentication and resource ownership checks.
+- Persist every conversation and message in PostgreSQL.
+- Treat the database as the source of truth; provider responses are untrusted external data.
+- Use version-controlled Drizzle migrations. Never use destructive schema synchronization in production.
+- Pin dependency versions through `pnpm-lock.yaml`.
+- Verify official SDK and framework documentation before relying on a function or option.
+
+## Coding Conventions
+
+- TypeScript strict mode; no implicit `any`.
+- Validate all external input with Zod at server boundaries.
+- Use small, named modules with clear responsibility boundaries.
+- Keep AI provider adapters independent of React and core conversation services.
+- Use server components by default; add client components only when interaction requires them.
+- All state-changing handlers verify authentication, authorization, origin, input size, and input validity.
+- Never log secrets, API keys, cookies, full prompts, or full provider responses.
+- Use UTC timestamps in storage and render them in the user's locale.
+- Prefer accessible, semantic HTML and visible keyboard focus states.
+- Do not render raw HTML from model output.
+
+## Important Directories
+
+Planned structure:
+
+```text
+src/app/                    Next.js routes and pages
+src/components/chat/        Chat workspace components
+src/components/sidebar/     Conversation navigation
+src/components/settings/    Settings and management UI
+src/components/ui/          shadcn/ui primitives
+src/lib/ai/providers/       Provider adapters
+src/lib/ai/router/          Model eligibility and routing
+src/lib/ai/context/         Context budgeting
+src/lib/ai/streaming/       Stream normalization and persistence
+src/lib/auth/               Better Auth integration and guards
+src/lib/db/                 Drizzle schema, repositories, migrations support
+src/lib/security/           Rate limiting, redaction, headers, origin checks
+src/lib/validation/         Zod schemas
+src/types/                  Shared application types
+drizzle/                    SQL migrations and metadata
+tests/unit/                 Vitest unit tests
+tests/integration/          Database and API integration tests
+tests/e2e/                  Playwright tests
+scripts/                    Provisioning, backup, restore, operational scripts
+nginx/                      Reverse proxy configuration
+docs/                       Authoritative project documentation
+```
+
+## Commands
+
+Commands below are planned and become authoritative only after Phase 01 adds them to `package.json`.
+
+```bash
+corepack enable
+corepack prepare pnpm@<pinned-version> --activate
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:e2e
+pnpm build
+docker compose config
+```
+
+Do not claim a command exists or passed unless it was actually executed.
+
+## Testing Requirements
+
+- Use the mock provider for deterministic automated tests.
+- Unit tests cover validation, eligibility, context budgeting, lifecycle transitions, idempotency, and sanitization.
+- Integration tests cover authentication, ownership, persistence, migrations, cancellation, and recovery.
+- Playwright covers login, chat streaming, persistence after reload/restart, search, export, settings, and mobile layouts.
+- External provider tests are opt-in only and must not create unexpected charges.
+- Never weaken a test to make a failing implementation pass.
+- Record skipped or unavailable verification honestly.
+
+## Security Restrictions
+
+- Never expose provider keys, session tokens, password hashes, or database credentials to client bundles, logs, screenshots, docs, or Git.
+- Do not implement public registration or multi-tenant access.
+- Do not add a provider endpoint that is user-controlled without an SSRF review.
+- Do not bypass provider eligibility, rate limits, safety systems, or billing controls.
+- Free-only mode is the default and fails closed.
+- Unknown pricing means ineligible.
+- Never silently route to a paid model or silently downgrade capabilities.
+- Do not automatically restart a partially streamed response through another provider.
+- Do not perform destructive database, backup, or production operations without explicit approval.
+- Do not describe ModelNest as offline or fully private: selected context is sent to external providers when configured.
+
+## Documentation Update Requirements
+
+Update affected documentation in the same change as code:
+
+- Requirements: `docs/PRD.md`
+- Architecture: `docs/ARCHITECTURE.md`
+- Schema: `docs/DATABASE.md`
+- API: `docs/API.md`
+- Roadmap: `docs/PLAN.md`
+- Task status and evidence: `docs/TASKS.md`
+- Snapshot: `docs/PROGRESS.md`
+- Continuation contract: `docs/HANDOVER.md`
+- Decisions: `docs/DECISIONS.md`
+- Verification evidence: `docs/TESTING.md`
+- Security: `docs/SECURITY.md`
+- Deployment: `docs/DEPLOYMENT.md`
+- Provider facts: `docs/PROVIDERS.md`
+- UI rules: `docs/UI_UX.md`
+- Issues: `docs/KNOWN_ISSUES.md`
+- Chronology: append to `docs/SESSION_LOG.md`
+
+Never rewrite historical session entries. If documentation and code disagree, investigate and record the discrepancy.
+
+## Task Execution Contract
+
+Execute one small, independently verifiable task at a time.
+
+1. Read the task and acceptance criteria.
+2. Confirm dependencies.
+3. Mark the task `IN_PROGRESS` in `docs/TASKS.md`.
+4. Implement the smallest complete solution.
+5. Add or update tests.
+6. Run the relevant verification commands.
+7. Inspect the diff.
+8. Record actual results and evidence.
+9. Update task status.
+10. Update affected docs, `PROGRESS.md`, `HANDOVER.md`, and the session log.
+
+Allowed statuses: `TODO`, `READY`, `IN_PROGRESS`, `BLOCKED`, `REVIEW`, `DONE`, `DEFERRED`.
+
+Never mark a task `DONE` without verified acceptance criteria. If blocked, record the exact blocker and attempted solutions.
+
+## Definition of Done
+
+A task is done only when:
+
+- Acceptance criteria are satisfied.
+- Implementation exists.
+- Applicable tests pass.
+- Security implications are reviewed.
+- No release-blocking related error remains.
+- Documentation matches implementation.
+- Verification evidence is recorded.
+- `TASKS.md`, `PROGRESS.md`, and `HANDOVER.md` are updated.
+
+Unverified work remains `REVIEW` or `BLOCKED`.
+
+## Model Switching and Handover Protocol
+
+Before ending a session or changing models:
+
+1. Update `docs/TASKS.md`.
+2. Update `docs/PROGRESS.md`.
+3. Update `docs/HANDOVER.md`.
+4. Append a session entry.
+5. Record actual test results and uncommitted changes.
+6. Record blockers and known errors.
+7. Identify the exact next task ID and its acceptance criteria.
+
+The next agent must not need this chat transcript or hidden reasoning. Documentation must be sufficient for continuation.
+
+## Git Rules
+
+- Use small commits with prefixes such as `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`, `security:`.
+- Include task IDs when practical.
+- Do not force push, destructively reset, or overwrite user work.
+- Do not initialize Git, commit, or push without user authorization.
+- The repository is currently not a Git repository.
+
+## Out of Scope for the MVP
+
+SaaS billing, public registration, multi-tenant workspaces, local LLM hosting, autonomous tools, RAG/vector search, voice, image generation, browsing, plugins, and complex workflow automation. Record future ideas as `DEFERRED`; do not implement them without explicit approval.
