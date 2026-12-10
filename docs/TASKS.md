@@ -540,10 +540,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement an allowlisted HTTPS OpenAI-compatible adapter with normalized streaming/errors and server-only credentials.
 - **Acceptance criteria:** Endpoint validation; no arbitrary URL; timeout/cancel; safe error mapping; tests use a local mock server only.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/providers/openai-compatible.ts` built on Vercel AI SDK 7.1.3 + `@ai-sdk/openai-compatible` 3.0.102 (installed types inspected: `createOpenAICompatible` settings incl. custom `fetch`, `fullStream` part shapes `text-delta.text`/`finish-step.usage`/`finish.finishReason`). Config validation requires HTTPS base URL, no embedded credentials/fragment, non-empty host allowlist containing the URL host, and a non-empty server-side key — no arbitrary/user URLs (ADR-010). `normalizeProviderSdkError` maps status/keywords to safe codes (auth, rate-limit vs quota, content-policy, invalid, timeout, unavailable, cancelled abort) without forwarding upstream messages. Tests use an injected mock `fetch` only (no network): config rejection cases, SSE deltas+usage+finish reassembly with Authorization assertion, and a 401 case proving the secret is not leaked. Lint/typecheck exit 0; targeted tests 5/5 pass. No external provider is configured or enabled (ADR-020).
 - **Related files:** `src/lib/ai/providers/openai-compatible/`, env config, tests
 
 ## MN-P04-004 — Implement Provider and Model Registry
