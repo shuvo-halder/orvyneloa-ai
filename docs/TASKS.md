@@ -735,10 +735,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P06-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build model enable/disable, capability, context, and pricing verification display/edit rules.
 - **Acceptance criteria:** Unknown/stale not free; source/date required; no arbitrary endpoint; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `PATCH /api/models/[id]` (registry id or DB UUID; seeds catalog rows on first edit) with strict schema (no endpoint/credential fields, https-only source URL), merged-definition validation via registry invariants, and hard requirements when marking verified-free (zero prices + https source + verification timestamp, else 422). `GET /api/models` now exposes pricing fields. Pure `getPricingBadge` (verified-free/stale/unknown/paid) is unit-tested including the 30-day stale boundary. `/settings/models` page lists capabilities/context/pricing badges with source links, Enable/Disable, and a Mark-verified-free form (source required client- and server-side). Fixed the `ai_models.capabilities` TS type to `string[]` with migration `0006` (default `'[]'::jsonb` only). Lint/typecheck/build pass; pricing-badge/schema tests pass. Live catalog edits pending a DB (ADR-021).
 - **Related files:** model settings UI/API, `ai_models`
 
 ## MN-P06-004 — Implement System Prompt, Context, and Output Controls

@@ -43,6 +43,13 @@
       "when": 1796895411811,
       "tag": "0005_summaries",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796898624064,
+      "tag": "0006_model_capabilities_type",
+      "breakpoints": true
     }
   ]
 }

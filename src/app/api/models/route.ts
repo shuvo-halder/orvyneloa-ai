@@ -69,6 +69,11 @@ export async function GET() {
           reasons: eligibility.reasons,
           pricingStatus: model.pricingStatus,
           pricingVerifiedAt: model.pricingVerifiedAt,
+          pricingSourceUrl: model.pricingSourceUrl ?? null,
+          inputPricePerMillion: model.inputPricePerMillion,
+          outputPricePerMillion: model.outputPricePerMillion,
+          freeEligible: model.freeEligible,
+          isEnabled: model.isEnabled,
           requiresConsent: provider?.requiresConsent ?? false,
           consented,
         };
