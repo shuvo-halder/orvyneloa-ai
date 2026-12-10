@@ -188,3 +188,54 @@ Final re-validation highlights:
 
 - Baseline commit `f018875` (`feat: project stracture`) predates this session. No new commit was created.
 
+---
+
+## Session 2026-12-10 — Phase 02 Code-First (ADR-021)
+
+- **Date/time:** 2026-12-10 ≈06:10–07:05 UTC
+- **Agent/model:** OpenCode coding agent using Muse Ember 1.1 Free
+- **Version:** `0.1.0-alpha`
+- **Phase:** Phase 02 — Authentication and Persistence
+- **Objectives:**
+  - Owner approved proceeding without live DB migration: the PC is low-end and Docker/PostgreSQL will not be installed now ("migration chara phase 2 suru kore dite paro").
+  - Implement MN-P02-001…007 code-first; keep DB-dependent verification honestly pending.
+- **Task IDs:** `MN-P02-001`…`MN-P02-007` (REVIEW), `MN-P02-008`/`MN-P02-009` (BLOCKED)
+
+### Owner Decision Recorded
+
+- New ADR-021 (Accepted): defer live database verification; Phase 02 code-first; clean-database migration remains a hard gate before deployment/release. MN-P01-007/008 stay BLOCKED.
+
+### Work Performed (per task)
+
+- MN-P02-001: better-auth + @better-auth/drizzle-adapter 1.7.30; official CLI-generated `src/lib/db/auth-schema.ts` (UUID ids via `generateId: "uuid"`, `disableSignUp: true`, `nextCookies()` last); migration `0001_auth.sql`.
+- MN-P02-002: `src/lib/auth/provision.ts` + `scripts/provision-admin.ts` (`pnpm admin:provision`, tsx); idempotent, transactional, Better Auth scrypt hashing, no secret logging.
+- MN-P02-003: `/api/auth/[...all]` via `toNextJsHandler`, auth client, accessible `/login` form (generic errors, no registration), sign-out button.
+- MN-P02-004: server guards (`getSessionUser`/`requireSessionUser`, existence-hiding ownership), origin validation module, home page server guard, Next 16 `src/proxy.ts` cookie-only optimistic redirect.
+- MN-P02-005: PostgreSQL fixed-window rate limiting (hashed keys, Drizzle upsert store, cleanup), login hook on `/sign-in/email` (fail-closed).
+- MN-P02-006: `conversations` schema/migration `0002`, owner-scoped repository, Zod schemas, shared API helpers, CRUD routes with origin + rate-limit enforcement.
+- MN-P02-007: `messages` schema/migration `0003` (tree, lifecycle, idempotency, generated tsvector/GIN, active-leaf FK), message repository (ownership, parent invariants, path walking, lifecycle transitions), full-text conversation search including message content, `GET .../messages` route.
+- MN-P02-008: integration harness (`vitest.integration.config.mts`, `pnpm test:integration`) — correctly skips without a database.
+- MN-P02-009: BLOCKED (restart persistence needs a live DB).
+
+### Tests Executed (actual results)
+
+- `pnpm lint` / `pnpm typecheck` / `pnpm format:check` — exit 0 (after fixing `Headers|undefined`, Drizzle `or()` narrowing, circular `AnyPgColumn` typing, generated-column API, and one incorrect test expectation; no assertions weakened).
+- `pnpm test` — 38/38 unit tests passed.
+- `pnpm test:e2e` — 2/2 passed (unauthenticated redirect; login render).
+- `pnpm test:integration` — 1 skipped (no database configured; not counted as a pass).
+- `pnpm build` — passed (auth/conversations/messages routes + proxy). Build warns on missing base URL/default secret without env.
+- Provisioning script with short password — exit 1, policy message, password not printed.
+- Migrations 0001–0003 generated and `drizzle-kit check` passes; **none applied to a database**.
+
+### Remaining Work
+
+- When PostgreSQL/Docker is available: compose config/up → migrate 0000–0003 → provision admin → integration + restart checks → move MN-P02-001…007 REVIEW→DONE and unblock MN-P01-007/008, MN-P02-008/009 with live evidence.
+- Phase 03 may proceed code-first under ADR-021.
+- Phase 02 changes are uncommitted. Suggested message: `feat: phase 02 auth and persistence (MN-P02, code-first per ADR-021)`. Phase 01 commit `e5d7e5d` is still unpushed.
+- Preserve untracked `docs/gpt-plan.md`.
+
+### Commit Reference
+
+- `e5d7e5d` (`feat: phase 01 foundation scaffold (MN-P01)`) was created in the previous session at the owner's request and is the current HEAD. No Phase 02 commit yet.
+
+

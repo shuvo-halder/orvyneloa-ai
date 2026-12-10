@@ -1,0 +1,36 @@
+import { getDb } from "@/lib/db/client";
+import {
+  getActiveBranchMessages,
+  getMessagePath,
+  listConversationMessages,
+  serializeMessage,
+} from "@/lib/db/repositories/messages";
+import { errorResponse, handleApiError, jsonResponse, requireApiUser } from "@/lib/api/http";
+import { conversationIdSchema } from "@/lib/validation/conversations";
+import { listMessagesQuerySchema } from "@/lib/validation/messages";
+
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const user = await requireApiUser();
+    if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
+
+    const { id } = await params;
+    const parsedId = conversationIdSchema.safeParse(id);
+    if (!parsedId.success) {
+      return errorResponse("NOT_FOUND", "Resource not found.", 404);
+    }
+
+    const url = new URL(request.url);
+    const query = listMessagesQuerySchema.parse(Object.fromEntries(url.searchParams.entries()));
+
+    const rows = query.leafId
+      ? await getMessagePath(getDb(), user.id, query.leafId)
+      : query.branch === "all"
+        ? await listConversationMessages(getDb(), user.id, parsedId.data)
+        : await getActiveBranchMessages(getDb(), user.id, parsedId.data);
+
+    return jsonResponse({ items: rows.map(serializeMessage) });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

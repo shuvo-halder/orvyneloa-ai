@@ -11,9 +11,9 @@ out/
 dist/
 
 # env / secrets
-.env
-.env.local
-.env.*.local
+#.env
+#.env.local
+#.env.*.local
 
 # logs
 *.log

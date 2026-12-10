@@ -8,6 +8,27 @@
       "when": 1796822215197,
       "tag": "0000_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796883432103,
+      "tag": "0001_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796885183642,
+      "tag": "0002_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796885562468,
+      "tag": "0003_messages",
+      "breakpoints": true
     }
   ]
 }
