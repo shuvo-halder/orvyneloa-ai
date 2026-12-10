@@ -8,7 +8,7 @@ Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It pro
 - Homepage: [orvyneloa.omeluvo.online](https://orvyneloa.omeluvo.online)
 - Version: `0.1.0-alpha`
 
-> **Current status:** Phase 01 foundation is on `master` (Next.js 16.5.1 app, strict TypeScript, Tailwind/shadcn tokens, Zod env validation, Vitest + Playwright harnesses, Drizzle configuration — build, lint, typecheck, unit and E2E smoke tests pass). Phase 02 (authentication, guards, rate limiting, conversation/message persistence APIs) and Phase 03 (chat workspace UI) are implemented code-first on feature branches (`feat/phase-02-auth-persistence`, `feat/phase-03-chat-workspace`) and pending merge. Live PostgreSQL/Docker verification is blocked because Docker/PostgreSQL are not installed on the current low-end development PC (see `docs/PROGRESS.md`, `docs/KNOWN_ISSUES.md`, ADR-021); product features are not yet on `master`.
+> **Current status:** Phases 01–03 are merged on `master`: Next.js 16.5.1 foundation, authentication/guards/rate-limiting and conversation/message persistence APIs (Phase 02), and the chat workspace UI with a localStorage mock path (Phase 03) — build, lint, typecheck, 55 unit tests and 3 E2E tests pass. Development is proceeding **code-first** (ADR-021): live PostgreSQL/Docker verification is blocked because Docker/PostgreSQL are not installed on the current low-end development PC (see `docs/PROGRESS.md`, `docs/KNOWN_ISSUES.md`). External AI providers are not yet integrated (Phase 04 next).
 
 Orvyneloa does **not** run local language models. When an external provider is enabled, the selected conversation context is transmitted to that provider. Orvyneloa is not an offline or fully private system.
 
@@ -27,9 +27,9 @@ Orvyneloa does **not** run local language models. When an external provider is e
 - Tailwind CSS 4 and shadcn/ui
 - Vercel AI SDK (planned integration, Phase 04)
 - PostgreSQL and Drizzle ORM
-- Better Auth (Phase 02 branch)
+- Better Auth
 - Zod
-- React Markdown and Shiki (Phase 03 branch)
+- React Markdown and Shiki
 - pnpm 12 (pinned via `packageManager` + lockfile)
 - Vitest and Playwright
 - Docker Compose and Nginx (target deployment, Phase 07)
@@ -73,7 +73,7 @@ cp .env.example .env   # then replace every placeholder with a real local value
 pnpm dev               # http://localhost:3000
 ```
 
-Available scripts on `master`:
+Available scripts:
 
 ```bash
 pnpm dev            # development server
@@ -82,7 +82,9 @@ pnpm start          # production server
 pnpm lint           # ESLint
 pnpm typecheck      # tsc --noEmit (TypeScript 7 via @typescript/native)
 pnpm test           # Vitest unit tests
+pnpm test:integration  # DB integration tests (skips without a database)
 pnpm test:e2e       # Playwright E2E (install browsers first: pnpm test:e2e:install)
+pnpm admin:provision   # provision the single administrator (requires DATABASE_URL + ADMIN_* env)
 pnpm db:generate    # generate a Drizzle migration
 pnpm db:migrate     # apply migrations (requires DATABASE_URL)
 pnpm db:check       # validate migration journal
@@ -104,11 +106,11 @@ Server environment is validated with Zod (`src/lib/validation/env.ts` on the Pha
 
 | Branch | Contents |
 |---|---|
-| `master` | Phase 00 documentation + Phase 01 foundation |
-| `feat/phase-02-auth-persistence` | Authentication, guards, rate limiting, conversation/message APIs (code-first, ADR-021) |
-| `feat/phase-03-chat-workspace` | Chat workspace UI with localStorage mock path (code-first, ADR-019/ADR-021) |
+| `master` | Phases 00–03 merged (foundation, auth/persistence APIs, chat workspace UI) |
+| `feat/phase-02-auth-persistence` | Merged via PR #1 — kept as history |
+| `feat/phase-03-chat-workspace` | Merged via PR #2 — kept as history |
 
-Feature branches are committed per task and merged by the owner.
+Development continues on a new feature branch per phase, committed per task and merged by the owner. Next is Phase 04 (AI gateway) on `feat/phase-04-ai-gateway`.
 
 ## Free-Only Policy
 
