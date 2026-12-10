@@ -724,10 +724,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P06-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build provider status, verification, enable/disable, and consent management.
 - **Acceptance criteria:** External providers disabled by default; credentials never displayed; consent recorded/revoked; safe metadata edit.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `GET /api/providers` now reports per-provider enabled state (DB row wins over registry), notes, model count, and latest pricing-verification date, with consent correctly scoped to the current user (fixed a Phase 04 query that matched any user's consent). New `PATCH /api/providers/[id]` accepts strict metadata only (`isEnabled`, `displayName`, `notes` — endpoint/credential fields rejected by schema), seeds the catalog row from the registry when absent, and refuses to enable a consent-required provider without recorded consent (422). Providers page shows verification info and Enable/Disable + Grant/Revoke consent actions; no credential or endpoint is ever returned or editable. Tests (`tests/unit/providers-validation.test.ts`): metadata acceptance and endpoint/credential rejection. Lint/typecheck/build pass (provider PATCH route present). Live toggling against a DB pending (ADR-021).
 - **Related files:** provider settings UI/API, `provider_consents`
 
 ## MN-P06-003 — Implement Model Management and Verification Metadata UI
