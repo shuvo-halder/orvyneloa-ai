@@ -518,10 +518,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P03-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Define provider-independent request, stream event, usage, finish, and error contracts.
 - **Acceptance criteria:** No React/repository imports in adapters; types narrow; cancellation signal supported; documented.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/providers/types.ts` defines `ProviderAdapter.streamChat(request, signal): AsyncIterable<ProviderEvent>` with discriminated delta/usage/finish/error events, `NormalizedProviderError` codes (auth/rate-limit/quota/timeout/content-policy/invalid/unavailable/network/cancelled/unknown), reported-vs-estimated `ProviderUsage`, `ProviderChatRequest`, and registry metadata types (`ProviderDefinition`, `ModelDefinition`, `PricingStatus`). The module imports nothing (no React/Next/repository code). Unit tests cover the `providerError` helper; lint/typecheck exit 0 and full suite passes (57 tests). Live provider behavior is covered by MN-P04-002/003 tests.
 - **Related files:** `src/lib/ai/providers/`, `src/types/`
 
 ## MN-P04-002 — Implement Deterministic Mock Provider
