@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 0 REVIEW, 54 TODO, 2 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 7 REVIEW, 45 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -323,10 +323,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P01-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Configure pinned Better Auth and commit its official generated Drizzle schema/migration.
 - **Acceptance criteria:** Auth tables match the pinned version; user ID/FK types are documented; migration applies to a clean database; no guessed auth DDL.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** better-auth + @better-auth/drizzle-adapter 1.7.30 (official docs verified 2026-12-10). `src/lib/auth/auth.ts` uses the Drizzle adapter (`provider: "pg"`), `disableSignUp: true`, and `generateId: "uuid"` (confirmed in installed runtime `sign-up.mjs`). Schema was produced by the official CLI (`auth@1.7.30 generate --adapter drizzle --dialect postgresql`), not hand-written: `src/lib/db/auth-schema.ts` defines `user`/`session`/`account`/`verification` with UUID primary keys, unique email/token, indexes, and cascade FKs. `drizzle-kit generate --name auth` created `drizzle/0001_auth.sql`; `drizzle-kit check` passes. Unit test asserts sign-up disabled + UUID generation config; lint/typecheck/build/12 unit tests pass. REMAINING for DONE: applying the migration to a clean database — waived for now by owner decision ADR-021 (no Docker/PostgreSQL on low-end PC); verify when a database is available.
 - **Related files:** `src/lib/auth/`, auth schema, `drizzle/`, `docs/DATABASE.md`, ADR-007
 
 ## MN-P02-002 — Create Administrator Provisioning Script
@@ -334,10 +334,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add an idempotent server-side script to provision the single administrator with safe secret handling.
 - **Acceptance criteria:** No public registration; password hashing delegated to Better Auth; secrets not logged; refuses unsafe duplicate production provisioning; docs updated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/auth/provision.ts` + `scripts/provision-admin.ts` (`pnpm admin:provision`, tsx 4.23.15). Because sign-up is disabled, provisioning writes the generated `user` + `credential` account rows directly (accountId = user id per Better Auth convention) inside a transaction, hashing with Better Auth's `hashPassword` (scrypt). Idempotent: existing user+credential returns `already-exists` unchanged; user without credential throws for manual review instead of silently resetting a password. Input validation (name, email format, ≥12-char password; errors never echo secrets) is unit-tested (4 tests). Executed the script with a short password: exit 1 with the policy message and no password printed. Actual administrator creation against a database is pending DB availability (ADR-021).
 - **Related files:** `scripts/`, auth module, `.env.example`, `README.md`
 
 ## MN-P02-003 — Implement Login/Logout UI and Auth Routes
@@ -345,10 +345,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-001, MN-P02-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build private login/logout flows and Better Auth route integration.
 - **Acceptance criteria:** Owner can log in/out; generic errors; public signup unavailable; secure cookies in production.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Implemented per official Better Auth Next.js docs (verified 2026-12-10): catch-all route `src/app/api/auth/[...all]/route.ts` via `toNextJsHandler(auth)`; `nextCookies()` plugin last in auth config; browser client `src/lib/auth-client.ts`; accessible login page/form (`/login`, generic "Invalid email or password." error, no registration link, disabled-state handling); sign-out button on the home page. Actual runs: lint/typecheck exit 0, unit tests 16/16, `pnpm build` passed (routes `/`, `/login`, `/api/auth/[...all]`; Better Auth warns about missing base URL/default secret in the build environment, which production env validation must catch), Playwright 2/2 passed including a new login-page render test. Actual sign-in/sign-out against a database and production cookie flags remain pending DB availability (ADR-021).
 - **Related files:** `src/app/login/`, auth route handler, auth UI components
 
 ## MN-P02-004 — Implement Server Guards, Ownership Checks, and Origin Validation
@@ -356,10 +356,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-003
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add server-side session helpers, ownership helpers, and origin/CSRF checks for custom mutations.
 - **Acceptance criteria:** Every protected page/API verifies authorization server-side; middleware is UX-only; cross-owner access denied; tests added.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Implemented per Better Auth Next.js 16 docs: `src/lib/auth/guards.ts` (`getSessionUser`/`requireSessionUser` via `auth.api.getSession`, existence-hiding `assertResourceOwner` throwing generic `ResourceNotFoundError`); `src/lib/security/origin.ts` (trusted-origin parsing/assertion, existence-safe errors); home page now calls `requireSessionUser()` server-side; `src/proxy.ts` is a cookie-presence optimistic redirect only (matcher `/`, `/c/*`, `/settings/*`), explicitly not authorization. CSRF for auth routes delegated to Better Auth `trustedOrigins`; custom mutations use the origin helper. Actual runs: lint/typecheck exit 0, unit tests 23/23 (ownership hiding, origin allowlist/app-origin/no-origin cases — one initially wrong test expectation was corrected, implementation unchanged), build passed (proxy recognized, `/` dynamic), Playwright 2/2 including unauthenticated `/` → `/login` redirect. Live cross-owner API denial needs a database (Phase 02-006 repositories + ADR-021).
 - **Related files:** `src/lib/auth/`, `src/lib/security/`, protected routes
 
 ## MN-P02-005 — Implement PostgreSQL-Backed Rate Limiting
@@ -367,10 +367,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add hashed login/API rate-limit buckets without Redis.
 - **Acceptance criteria:** Login attempts limited; chat/general limits configurable; expiry cleanup; safe behavior tested.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Implemented `src/lib/security/rate-limit.ts` (fixed-window, epoch-aligned, SHA-256-hashed bucket keys, store interface + Drizzle upsert implementation against `rate_limits`, `cleanupExpiredRateLimits`, LOGIN 10/300s and CHAT 20/60s presets) and `src/lib/security/login-rate-limit.ts` wired into Better Auth `hooks.before` for `/sign-in/email` per official hooks docs (IP from trusted-proxy headers + normalized email; fail-closed on store failure; `APIError TOO_MANY_REQUESTS`). Unit tests with an in-memory store implementing the same semantics: window alignment, allow→block at limit, next-window reset, identifier separation/hashing — 5 tests. Actual runs: lint/typecheck exit 0 (after fixing a `Headers|undefined` type error), unit tests 28/28, build passed. Live login throttling against PostgreSQL pending DB availability (ADR-021).
 - **Related files:** `src/lib/security/rate-limit.ts`, `rate_limits` schema
 
 ## MN-P02-006 — Implement Conversation Repositories and CRUD API
@@ -378,10 +378,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add owner-scoped conversation repository and API for list/create/read/update/delete.
 - **Acceptance criteria:** Ownership enforced; validation; pagination; pin/archive/title fields; integration tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Added `conversations` table (owner FK cascade to generated auth `user.id` UUID, selected-model FK set-null, pin/archive/last-message fields, 3 indexes) and migration `drizzle/0002_conversations.sql` (`drizzle-kit check` passes; live apply pending ADR-021). Repository `src/lib/db/repositories/conversations.ts` scopes every query by `userId`, uses escaped `ILIKE` title search (message-content search lands with MN-P02-007), offset cursor pagination, and model-existence checks. Zod schemas in `src/lib/validation/conversations.ts`; shared API helpers in `src/lib/api/http.ts` (stable error envelope, 401/404/403/400/429 mapping, 32KB body cap, origin assertion, per-user API rate limit). Routes: `GET/POST /api/conversations`, `GET/PATCH/DELETE /api/conversations/[id]` (404 for non-owned/invalid IDs). Actual runs: lint/typecheck exit 0, unit tests 33/33 (schema + serialization), build passed with both conversation routes dynamic. Live integration tests pending a database.
 - **Related files:** `src/lib/db/`, `src/app/api/conversations/`, validation schemas
 
 ## MN-P02-007 — Implement Message Repository and Persistence Foundation
@@ -389,10 +389,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement message storage, ordering, parent relationships, and conversation linkage.
 - **Acceptance criteria:** Messages persist chronologically; ownership via conversation; parent invariants tested; no streaming lifecycle yet beyond foundation.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Added `messages` table (MN-P02-007): conversation FK cascade, self-parent FK cascade, role/status enums, provider/model FKs set-null with slug/key snapshots, reported vs estimated token columns, partial unique idempotency index, generated `simple` tsvector + GIN index, active-status partial index, non-empty user-content and non-self-parent checks; added `conversations.active_leaf_message_id` FK set-null. Migration `drizzle/0003_messages.sql` generated; `drizzle-kit check` passes (live apply pending ADR-021). Repository `src/lib/db/repositories/messages.ts`: ownership asserted via the conversations table on every operation, parent-in-same-conversation invariants, chronological listing, active-path walking (`getMessagePath`/`getActiveBranchMessages`), assistant create/content/finalize primitives with enforced lifecycle transitions (terminal states cannot exit; incomplete can never finalize as completed — asserted in code). Conversation search now also matches message content via full-text SQL (parameter-bound). `GET /api/conversations/[id]/messages` serves active branch (default), `?branch=all`, or `?leafId=`. Actual runs: lint/typecheck exit 0 (after fixing circular-reference typing with `AnyPgColumn` and a Drizzle `or()` narrowing issue), unit tests 38/38 (transitions, schemas, serialization omits search vector/idempotency key), build passed with the messages route. Chronological/parent behavior against a live database is pending.
 - **Related files:** message schema/repository, `src/app/api/conversations/`
 
 ## MN-P02-008 — Add Authentication, Authorization, and Ownership Test Suite
@@ -400,10 +400,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-002 through MN-P02-007
-- **Status:** TODO
+- **Status:** BLOCKED
 - **Description:** Test authentication and resource isolation at API/integration level.
 - **Acceptance criteria:** Unauthorized, cross-owner, session expiry, logout, rate limit, and origin tests pass.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Unit-level coverage passes (38 tests): auth config (sign-up disabled, UUID), provisioning validation, guards (existence-hiding ownership), origin allowlist, rate-limit semantics, env/conversation/message schemas, DB-client unreachable handling. E2E passes for unauthenticated redirect and login rendering. Integration harness added (`vitest.integration.config.mts`, `pnpm test:integration`, `tests/integration/database.integration.test.ts`): without `TEST_DATABASE_URL`/`DATABASE_URL` it reports **1 skipped** (exit 0 is a skip, not a pass). Live unauthorized/cross-owner/session/rate-limit API tests require a database with migrations applied — unavailable per ADR-021. To unblock: provide PostgreSQL, run migrations 0000–0003, seed via provisioning, then execute and record the integration scenarios from docs/TESTING.md §5.
 - **Related files:** `tests/integration/`, `tests/e2e/`
 
 ## MN-P02-009 — Verify Persistence Across Restart and Phase Gate
@@ -411,10 +411,10 @@ Rules:
 - **Phase:** 02
 - **Priority:** P0
 - **Depends on:** MN-P02-008
-- **Status:** TODO
+- **Status:** BLOCKED
 - **Description:** Verify conversations/messages survive application/container restart and run Phase 02 gate checks.
 - **Acceptance criteria:** Restart persistence evidenced; auth isolation evidenced; docs/progress/handover updated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Not executed — requires a live PostgreSQL database and application/container restart (ADR-021). Code-level persistence primitives (repositories, migrations 0000–0003 generated, `drizzle-kit check` passing) are complete; restart evidence is pending DB availability. Phase 02 gate therefore remains open.
 - **Related files:** test evidence, `docs/PROGRESS.md`, `docs/HANDOVER.md`
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 0 |
-| TODO | 54 |
-| BLOCKED | 2 |
+| REVIEW | 7 |
+| TODO | 45 |
+| BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 2 BLOCKED (MN-P01-007, MN-P01-008 — Docker/PostgreSQL unavailable for live verification), 54 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 7 REVIEW (MN-P02-001…007 code-complete, live DB verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 45 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

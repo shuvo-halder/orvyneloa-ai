@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  assertMessageStatusTransition,
+  canTransitionMessageStatus,
+  serializeMessage,
+} from "@/lib/db/repositories/messages";
+import { createUserMessageSchema, listMessagesQuerySchema } from "@/lib/validation/messages";
+
+const UUID = "11111111-2222-4333-8444-555555555555";
+
+describe("message lifecycle transitions", () => {
+  it("allows the streaming lifecycle and rejects terminal exits", () => {
+    expect(canTransitionMessageStatus("pending", "streaming")).toBe(true);
+    expect(canTransitionMessageStatus("streaming", "completed")).toBe(true);
+    expect(canTransitionMessageStatus("streaming", "interrupted")).toBe(true);
+    expect(canTransitionMessageStatus("completed", "streaming")).toBe(false);
+    expect(canTransitionMessageStatus("cancelled", "completed")).toBe(false);
+    expect(canTransitionMessageStatus("pending", "completed")).toBe(false);
+  });
+
+  it("throws a clear error on invalid transitions", () => {
+    expect(() => assertMessageStatusTransition("completed", "failed")).toThrow(
+      /Invalid message status transition/,
+    );
+  });
+});
+
+describe("message validation schemas", () => {
+  it("accepts a valid user message and rejects empty/oversized content", () => {
+    expect(createUserMessageSchema.parse({ content: " hello " }).content).toBe("hello");
+    expect(() => createUserMessageSchema.parse({ content: "   " })).toThrow();
+    expect(() => createUserMessageSchema.parse({ content: "x".repeat(32_001) })).toThrow();
+    expect(() =>
+      createUserMessageSchema.parse({ content: "hi", idempotencyKey: "short" }),
+    ).toThrow();
+  });
+
+  it("defaults message listing to the active branch", () => {
+    expect(listMessagesQuerySchema.parse({}).branch).toBe("active");
+    expect(listMessagesQuerySchema.parse({ branch: "all" }).branch).toBe("all");
+  });
+});
+
+describe("serializeMessage", () => {
+  it("omits the search vector and serializes dates", () => {
+    const serialized = serializeMessage({
+      id: UUID,
+      conversationId: UUID,
+      parentMessageId: null,
+      role: "user",
+      content: "hello",
+      status: "completed",
+      providerId: null,
+      modelId: null,
+      providerSlug: null,
+      modelKey: null,
+      inputTokensReported: null,
+      outputTokensReported: null,
+      inputTokensEstimated: null,
+      outputTokensEstimated: null,
+      idempotencyKey: "key-123456",
+      errorCategory: null,
+      errorMessage: null,
+      searchVector: "'hello':1",
+      completedAt: new Date("2026-12-10T00:00:00.000Z"),
+      createdAt: new Date("2026-12-10T00:00:00.000Z"),
+      updatedAt: new Date("2026-12-10T00:00:00.000Z"),
+    });
+
+    expect(serialized.content).toBe("hello");
+    expect(serialized.completedAt).toBe("2026-12-10T00:00:00.000Z");
+    expect("searchVector" in serialized).toBe(false);
+    expect("idempotencyKey" in serialized).toBe(false);
+  });
+});

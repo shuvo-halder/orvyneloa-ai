@@ -1,7 +1,10 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
-import * as schema from "./schema";
+import * as appSchema from "./schema";
+import * as authSchema from "./auth-schema";
+
+const schema = { ...appSchema, ...authSchema };
 
 /**
  * PostgreSQL connection module (server-side only).
@@ -35,13 +38,11 @@ export function getDb(): Db {
     return globalForDb.__modelnestDb;
   }
 
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error(
-      "DATABASE_URL is not set. Copy .env.example to .env and configure PostgreSQL (see docs/DEPLOYMENT.md).",
-    );
-  }
-
+  // Note: a missing DATABASE_URL must not throw at import time — route
+  // handlers and `next build` import this module before environment is
+  // necessarily present. Queries will fail safely until it is configured;
+  // server entrypoints validate the full environment via getServerEnv().
+  const connectionString = process.env.DATABASE_URL ?? "";
   const pool = createPool(connectionString);
   const db = drizzle(pool, { schema });
 
