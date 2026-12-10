@@ -676,10 +676,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P05-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Export active branch as Markdown and complete tree as JSON.
 - **Acceptance criteria:** Ownership; safe filenames; no secrets; branch/attribution included; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Pure export service (`src/lib/chat/export.ts`): Markdown renders only the active path with role/provider/model attribution and non-completed status markers; JSON (`orvyneloa.conversation` v1) contains the complete tree with whitelisted fields only (no idempotency keys, search vectors, error messages, or secrets). `GET /api/conversations/[id]/export?format=markdown|json` enforces session + ownership, validates format, and serves safe slugified attachment filenames (ADR-014). UI: real workspace gets Export Markdown/JSON download links; mock workspace exports Markdown client-side from its active path. Tests (`tests/unit/export.test.ts`, 4 tests): slug/filename safety, active-only Markdown, complete-tree JSON field whitelist, status markers. Lint/typecheck exit 0; targeted tests pass. Live download against a DB pending (ADR-021).
 - **Related files:** export service/API, tests, ADR-014
 
 ## MN-P05-007 — Implement Interrupted-Stream Recovery and Safe Retry

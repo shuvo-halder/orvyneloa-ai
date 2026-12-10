@@ -15,6 +15,7 @@ import {
 } from "@/lib/chat/mock-store";
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
 import { formatContextNotice } from "@/lib/chat/context-notice";
+import { conversationToMarkdown, exportFilename } from "@/lib/chat/export";
 import { parseSseChunk, readModelSelection } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
@@ -194,13 +195,56 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <p
-        role="note"
-        className="mx-auto mt-3 w-[min(100%-2rem,48rem)] rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
-      >
-        Mock data — development preview. Messages stay in this browser (localStorage); the server
-        gateway replaces this path in Phase 04.
-      </p>
+      <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] items-start justify-between gap-2">
+        <p
+          role="note"
+          className="flex-1 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+        >
+          Mock data — development preview. Messages stay in this browser (localStorage); the server
+          gateway replaces this path in Phase 04.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            const active = getActivePath(
+              conversation.messages,
+              conversation.activeLeafId ?? conversation.messages.at(-1)?.id ?? null,
+            );
+            const md = conversationToMarkdown(
+              {
+                id: conversation.id,
+                title: conversation.title,
+                selectedModelId: conversation.selectedModelId,
+                systemPrompt: conversation.systemPrompt,
+                createdAt: new Date(conversation.createdAt).toISOString(),
+                updatedAt: new Date(conversation.updatedAt).toISOString(),
+              },
+              active.map((m) => ({
+                id: m.id,
+                parentId: m.parentId,
+                role: m.role,
+                content: m.content,
+                status: m.status,
+                providerSlug: m.providerSlug,
+                modelKey: m.modelKey,
+                errorCategory: null,
+                createdAt: new Date(m.createdAt).toISOString(),
+              })),
+              new Date().toISOString(),
+            );
+            const blob = new Blob([md], { type: "text/markdown" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = exportFilename(conversation, "md");
+            anchor.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        >
+          Export Markdown
+        </button>
+      </div>
       <MessageList
         messages={getActivePath(
           conversation.messages,
@@ -621,7 +665,21 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           </button>
         </p>
       ) : (
-        <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] items-center justify-end gap-1">
+        <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] flex-wrap items-center justify-end gap-1">
+          <a
+            href={`/api/conversations/${encodeURIComponent(conversationId)}/export?format=markdown`}
+            download
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          >
+            Export Markdown
+          </a>
+          <a
+            href={`/api/conversations/${encodeURIComponent(conversationId)}/export?format=json`}
+            download
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          >
+            Export JSON
+          </a>
           <button
             type="button"
             onClick={() => void handleSummarize()}
