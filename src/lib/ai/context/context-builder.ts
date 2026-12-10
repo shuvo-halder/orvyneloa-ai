@@ -55,13 +55,15 @@ export function buildContext(input: BuildContextInput): BuiltContext {
     used += cost;
   }
 
-  // Newest-first selection within the remaining budget, then restore
-  // chronological order. The full history stays in the database.
+  // Newest-first selection of a contiguous suffix within the remaining
+  // budget, then restore chronological order. The first message that
+  // does not fit ends selection (older messages are never cherry-picked
+  // past a gap). The full history stays in the database untouched.
   const selected: ProviderMessage[] = [];
   for (let i = input.history.length - 1; i >= 0; i--) {
     const message = input.history[i] as ProviderMessage;
     const cost = estimateMessagesTokens([message]);
-    if (used + cost > budget) continue;
+    if (used + cost > budget) break;
     selected.push(message);
     used += cost;
   }
@@ -79,3 +81,42 @@ export function buildContext(input: BuildContextInput): BuiltContext {
 }
 
 export { estimateTokens };
+
+export interface ResolveContextLimitsInput {
+  modelContextWindow: number;
+  modelMaxOutputTokens?: number | null;
+  userContextLimit?: number | null;
+  userMaxOutputTokens?: number | null;
+  safetyMarginTokens?: number;
+}
+
+export interface ResolvedContextLimits {
+  contextLimit: number;
+  maxOutputTokens: number;
+  safetyMarginTokens: number;
+}
+
+/**
+ * Clamp user-configured limits to the model's hard limits while
+ * guaranteeing a positive input budget after output reservation and
+ * the safety margin. Throws ContextTooLargeError when impossible.
+ */
+export function resolveContextLimits(input: ResolveContextLimitsInput): ResolvedContextLimits {
+  const safetyMarginTokens = input.safetyMarginTokens ?? 512;
+  const contextLimit = Math.min(
+    input.userContextLimit ?? input.modelContextWindow,
+    input.modelContextWindow,
+  );
+  const requestedMaxOutput = input.userMaxOutputTokens ?? input.modelMaxOutputTokens ?? 2048;
+  const modelCap = input.modelMaxOutputTokens ?? requestedMaxOutput;
+  const affordableMaxOutput = contextLimit - safetyMarginTokens - 1;
+  const maxOutputTokens = Math.min(requestedMaxOutput, modelCap, affordableMaxOutput);
+
+  if (contextLimit <= 0 || maxOutputTokens <= 0) {
+    throw new ContextTooLargeError(
+      "Context limit leaves no room for output tokens and safety margin.",
+    );
+  }
+
+  return { contextLimit, maxOutputTokens, safetyMarginTokens };
+}

@@ -1,6 +1,10 @@
 import { and, eq } from "drizzle-orm";
 
-import { buildContext, ContextTooLargeError } from "@/lib/ai/context/context-builder";
+import {
+  buildContext,
+  ContextTooLargeError,
+  resolveContextLimits,
+} from "@/lib/ai/context/context-builder";
 import { estimateTokens } from "@/lib/ai/context/token-estimator";
 import { mockProvider } from "@/lib/ai/providers/mock";
 import { createOpenAICompatibleAdapter } from "@/lib/ai/providers/openai-compatible";
@@ -394,25 +398,23 @@ export async function executeChatTurn(
     model: target.definition.modelKey,
   });
 
-  const contextLimit = Math.min(
-    settings?.contextTokenLimit ?? target.definition.contextWindow,
-    target.definition.contextWindow,
-  );
-  const maxOutput = Math.min(
-    settings?.maxOutputTokens ?? target.definition.maxOutputTokens ?? 2048,
-    target.definition.maxOutputTokens ?? Number.MAX_SAFE_INTEGER,
-  );
-
   let outcome: StreamOutcome;
   let activeTarget: ResolvedTarget = target;
   let estimatedInputTokens = 0;
 
   try {
+    const limits = resolveContextLimits({
+      modelContextWindow: target.definition.contextWindow,
+      modelMaxOutputTokens: target.definition.maxOutputTokens,
+      userContextLimit: settings?.contextTokenLimit ?? null,
+      userMaxOutputTokens: settings?.maxOutputTokens ?? null,
+    });
     const built = buildContext({
       systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
       history,
-      contextLimit,
-      maxOutputTokens: maxOutput,
+      contextLimit: limits.contextLimit,
+      maxOutputTokens: limits.maxOutputTokens,
+      safetyMarginTokens: limits.safetyMarginTokens,
     });
     estimatedInputTokens = built.estimatedInputTokens;
 
@@ -426,7 +428,7 @@ export async function executeChatTurn(
         request: {
           modelKey: attemptTarget.definition.modelKey,
           messages: built.messages,
-          maxOutputTokens: maxOutput,
+          maxOutputTokens: limits.maxOutputTokens,
         },
         signal,
         idleTimeoutMs: parseServerEnv(process.env).PROVIDER_IDLE_TIMEOUT_MS,

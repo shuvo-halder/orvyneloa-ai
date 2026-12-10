@@ -621,10 +621,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P04-009
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build conservative token estimation, output reservation, system prompt budget, safety margin, and active-branch selection.
 - **Acceptance criteria:** Never sends unrelated conversations; complete history preserved; boundary tests; truncation deterministic.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Hardened the Phase 04 context builder: selection is now a contiguous newest-first suffix (stops at the first message that does not fit instead of cherry-picking older smaller messages), system prompt is budgeted first with a hard error when it alone exceeds budget, and `resolveContextLimits` clamps user context/output settings to model limits while guaranteeing a positive input budget after output reservation + safety margin (throwing `ContextTooLargeError` otherwise). The orchestrator now resolves limits through this helper. Builder input is exactly one conversation's active branch (structural guarantee against cross-conversation leakage), and truncation never mutates stored history. Tests (`tests/unit/context-builder.test.ts`, 8 tests + existing runner/context tests): clamping, output reservation arithmetic, impossible-budget throw, contiguous-suffix selection, determinism, single-history construction, estimator monotonicity/overhead. Lint/typecheck exit 0; targeted tests 17/17 pass.
 - **Related files:** `src/lib/ai/context/`, tests
 
 ## MN-P05-002 — Add Context Truncation Notice and Manual Reset
