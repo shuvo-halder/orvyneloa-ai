@@ -1,8 +1,8 @@
 # ModelNest — Project Progress
 
 - **Current version:** `0.1.0-alpha`
-- **Current phase:** Phase 03 — Chat Workspace (code-first, ADR-021)
-- **Last updated:** 2026-12-10 07:55 UTC
+- **Current phase:** Phase 04 - AI Gateway and Streaming (code-first, ADR-021)
+- **Last updated:** 2026-12-10 09:12 UTC
 - **Last verified Git commit:** Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence` @ `1a0cfa3`, pushed); per-task Phase 03 commits on that branch — see `git log`
 - **Current active task:** none — MN-P03-001…008 REVIEW, MN-P02-008/009 BLOCKED
 - **Last completed task:** `MN-P01-006` DONE; MN-P03-008 code-complete in REVIEW
@@ -53,22 +53,20 @@
 | Status | Count |
 |---|---:|
 | DONE | 24 |
-| REVIEW | 15 |
+| REVIEW | 24 |
 | IN_PROGRESS | 0 |
-| TODO | 37 |
+| TODO | 28 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 15 tasks in REVIEW (MN-P02-001…007 and MN-P03-001…008). The 16 deferred tasks are outside the MVP and excluded from completion. Phase 02 (auth/persistence) and Phase 03 (chat workspace UI with localStorage mock path) are implemented and unit/build/E2E-verified without a database; live database and authenticated-browser behavior remain unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021).
+Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 24 tasks in REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009). The 16 deferred tasks are outside the MVP and excluded from completion. Phases 02-04 are implemented and unit/build/E2E-verified without a database (94 unit tests, 3 E2E, build pass); live database and authenticated-browser behavior remain unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021).
 
 ## Pending Features
 
-Phase 02 and Phase 03 code are implemented in REVIEW (live DB verification pending). Remaining product work:
-
-- Phase 04 AI gateway and streaming (replaces the Phase 03 mock path).
+Phase 02, Phase 03 and Phase 04 code are implemented in REVIEW (live DB verification pending). Remaining product work:
 - Phase 05 context and advanced chat.
 - Phase 06 settings and usage.
 - Phase 07 production readiness.
@@ -89,7 +87,7 @@ Phase 01 foundation is implemented except live PostgreSQL/Docker verification.
 | Check | Result |
 |---|---|
 | Environment inspection | Executed; results recorded |
-| Application unit tests | Pass — 55/55 (`pnpm test`, Vitest) |
+| Application unit tests | Pass — 94/94 (`pnpm test`, Vitest) |
 | Application integration tests | Harness ready; 1 skipped without DB (`pnpm test:integration`) — live run pending |
 | Playwright E2E | Pass — 3/3 (unauthenticated `/` and `/c/[id]` → login; login render) |
 | Lint / typecheck / format | Pass — exit 0 each |
@@ -101,7 +99,7 @@ Phase 01 foundation is implemented except live PostgreSQL/Docker verification.
 
 ## Build Status
 
-`pnpm build` passes on Next.js 16.5.1 (Turbopack). Production server smoke returned HTTP 200 containing "ModelNest".
+`pnpm build` passes on Next.js 16.5.1 (Turbopack) including `/api/chat`, `/api/models`, `/api/providers`, `/api/settings`, `/api/usage` routes.
 
 ## Deployment Status
 
@@ -116,7 +114,7 @@ Phase 01 foundation is implemented except live PostgreSQL/Docker verification.
 1. Docker/Compose and `psql` are unavailable locally — MN-P01-007/008 BLOCKED (no live DB migration or compose validation).
 2. Global `corepack enable` fails with EPERM in this environment; pnpm 12.28.0 was run via its verified `pnpm.mjs` entrypoint locally. The pinned `packageManager` field is authoritative for fresh machines.
 3. The stock Corepack 0.34.2 cannot shim pnpm 12 (`pnpm.cjs` path); use a current Corepack or the direct entrypoint.
-4. Phase 01 changes are uncommitted; no commit/push has been authorized or performed.
+4. Per-task commits land on `feat/phase-04-ai-gateway`; owner merges later. `master` contains merged Phases 01–03 plus the Orvyneloa README.
 5. No external provider has been verified; external providers are disabled by design.
 6. Application-side free-only filtering cannot guarantee zero provider charges.
 7. No integration tests, live migrations, or deployment have been executed (foundation unit/E2E/build have passed).
@@ -127,18 +125,18 @@ Detailed issues: `docs/KNOWN_ISSUES.md`.
 
 - Phase 00 documentation: complete and approved.
 - Phase 01 foundation: MN-P01-001…006 DONE; MN-P01-007/008 BLOCKED (environment).
-- Phase 02–08 implementation: not started.
-- Derived task completion: 24/80 active tasks (30.0%), documentation + foundation only.
+- Phase 02 (auth/persistence), Phase 03 (chat workspace) and Phase 04 (AI gateway) code: implemented in REVIEW (live DB verification pending, ADR-021). Phases 05–08: not started.
+- Derived task completion: 24/80 active tasks DONE (30.0%), plus 24 in REVIEW.
 - No completion percentage is claimed for unbuilt features.
 
 ## Next Recommended Task
 
-**Phase 04 — AI Gateway and Streaming (`MN-P04-001`)** proceeds code-first under ADR-021 on a new branch `feat/phase-04-ai-gateway`, replacing the Phase 03 mock path (ADR-019). Whenever a database becomes available, also unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
+**Phase 05 — Context and Advanced Chat (`MN-P05-001`)** proceeds code-first under ADR-021 on a new branch `feat/phase-05-context-advanced`, building on the Phase 04 gateway. Whenever a database becomes available, also unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
 
 1. `docker compose config`
 2. `docker compose up` (db healthy, app starts)
-3. `pnpm db:migrate` against the clean database (migrations 0000–0003)
+3. `pnpm db:migrate` against the clean database (migrations 0000–0004)
 4. `pnpm admin:provision`, then `pnpm test:integration`
-5. Record actual results; move MN-P02-001…007 REVIEW → DONE only with live evidence.
+5. Record actual results; move REVIEW tasks → DONE only with live evidence.
 
 Do not claim release readiness until the clean-database migration gate passes.

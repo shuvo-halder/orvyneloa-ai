@@ -12,12 +12,7 @@ import type {
   ProviderUsage,
 } from "@/lib/ai/providers/types";
 import { evaluateEligibility } from "@/lib/ai/router/eligibility";
-import {
-  MODELS,
-  getModelById,
-  getModelByKey,
-  getProviderBySlug,
-} from "@/lib/ai/router/registry";
+import { MODELS, getModelById, getModelByKey, getProviderBySlug } from "@/lib/ai/router/registry";
 import { consumeProviderStream, type StreamOutcome } from "./runner";
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";

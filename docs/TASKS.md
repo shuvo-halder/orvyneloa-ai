@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 15 REVIEW, 37 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 24 REVIEW, 28 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -606,10 +606,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-006 through MN-P04-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Record request usage evidence and run gateway/streaming test gate.
 - **Acceptance criteria:** Reported vs estimated values distinct; latency/status/error/provider/model recorded; tests pass; Phase 04 docs updated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Orchestrator inserts a `usage_logs` row per turn (MN-P04-006): provider/model slugs + catalog ids, request id, status (success/cancelled/interrupted/failed), error category, latency ms, and reported tokens only from provider usage events with estimated input/output stored in separate columns (never conflated); `summarizeUsage` aggregates counted/separate totals and `GET /api/usage` exposes summary + recent entries with reported/estimated distinct. Gateway gate executed 2026-12-10: format:check exit 0 (after CRLF→LF normalization; `git diff` shows no content churn from it), lint 0, typecheck 0, unit tests 94/94, integration 1 skipped (no DB), build passed (all Phase 04 routes present), Playwright 3/3 passed. One parallel full-suite run timed out the auth-config import test at 30s under worker contention on this low-end PC; it passes alone (17s) and its timeout was widened to 60s with assertions unchanged. Live DB-backed usage rows pending a database (ADR-021).
 - **Related files:** `usage_logs`, gateway tests, `docs/TESTING.md`, `docs/PROGRESS.md`
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 15 |
-| TODO | 37 |
+| REVIEW | 24 |
+| TODO | 28 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 15 REVIEW (MN-P02-001…007 and MN-P03-001…008 code-complete, live DB/authenticated-browser verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 38 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 24 REVIEW (MN-P02-001…007, MN-P03-001…008 and MN-P04-001…009 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 28 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

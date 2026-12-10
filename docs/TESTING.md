@@ -418,5 +418,26 @@ Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence`); p
 | `pnpm test:e2e` (Playwright) | MN-P03-008 | **3/3 passed** (unauth `/` → login, unauth `/c/[id]` → login, login render) |
 | Authenticated visual/responsive/keyboard checks | MN-P03-001…008 | **NOT RUN** — requires database-backed session (ADR-021); tasks in REVIEW |
 
+## 15. Phase 04 Execution Evidence (2026-12-10, code-first per ADR-021)
+
+Branch `feat/phase-04-ai-gateway` from `master` @ `7656e04`; per-task commits `2163a95`, `191ce15`+`ae20073`, `0f7307a`, `687c137`, `e582419`, `5883218`, `d0e5940`, `e711b5f`, plus usage/gate commits.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| Adapter contract + `providerError` unit tests | MN-P04-001 | Pass (part of 94-test suite) |
+| Mock provider tests (determinism, usage, injected error, abort) | MN-P04-002 | 5/5 targeted pass |
+| OpenAI-compatible tests (config validation, mock-fetch SSE, 401 no-leak) | MN-P04-003 | 5/5 targeted pass; no network/external provider contacted |
+| Registry + eligibility tests | MN-P04-004/005 | 4/4 + 9/9 targeted pass; `drizzle-kit generate` (0004) + `check` pass |
+| Context builder + streaming runner tests | MN-P04-006/007 | Pass (budget truncation, cancel mid-stream, idle timeout interrupted, pre-stream failed) |
+| SSE parser + selection tests | MN-P04-008 | 5/5 targeted pass |
+| `pnpm format:check` | Gate | Pass after LF normalization (CRLF checkout churn only; `git diff` shows no content change from it) |
+| `pnpm lint` / `pnpm typecheck` | Gate | Exit 0 (fetch-effect lint resolved with justified disables) |
+| `pnpm test` | Gate | **94/94 passed** (one parallel run: auth-config import timed out at 30s under worker contention; passes alone in 17s; timeout widened to 60s, assertions unchanged) |
+| `pnpm test:integration` | Gate | 1 skipped (no DB) |
+| `pnpm build` | Gate | Passed; routes include `/api/chat`, `/api/models`, `/api/providers`, `/api/providers/[id]/consent`, `/api/settings`, `/api/usage` |
+| `pnpm test:e2e` | Gate | **3/3 passed** |
+| Live provider/DB-backed streaming, usage rows | MN-P04-006/009 | **NOT RUN** — no database/external provider configured (ADR-020/021); tasks in REVIEW |
+
+
 
 
