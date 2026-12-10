@@ -665,10 +665,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P05-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add user-message editing and assistant regeneration as new branches with streaming.
 - **Acceptance criteria:** Original immutable; new branch streams; ownership/idempotency; tests for edit/regenerate.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Orchestrator gained an internal existing-user mode (reply to a persisted user message; history = deterministic path to that message; assistant-row idempotency key dedupes regenerate retries). `POST /api/messages/[id]/edit` creates a sibling user message under the target's parent with key `edit:<clientRequestId>` (replaying the key reuses the same branch) and streams the reply; `POST /api/messages/[id]/regenerate` streams a sibling assistant reply under the same user message with key `regen:<clientRequestId>`. Originals are never mutated (append-only inserts). Shared SSE plumbing extracted to `chatSseResponse`. UI: Edit (inline editor, auto-focus, Save/Cancel) and Regenerate buttons in `MessageList`; mock workspace streams edit/regenerate replies incrementally, real workspace drains the SSE stream then reloads (server checkpoints persist throughout). Actual runs: lint/typecheck exit 0, 114 unit tests pass, build passes with both routes dynamic. Live DB-backed edit/regenerate verification pending (ADR-021).
 - **Related files:** message APIs, chat orchestrator, chat UI, tests
 
 ## MN-P05-006 — Implement Markdown and JSON Export

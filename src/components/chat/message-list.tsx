@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { ArrowDown, Check, ChevronLeft, ChevronRight, Copy, Pencil, RefreshCw } from "lucide-react";
 
 import type { SiblingPosition } from "@/lib/chat/branching";
 import type { MockMessage } from "@/lib/chat/mock-store";
@@ -17,6 +17,9 @@ interface MessageListProps {
   /** Branch sibling info for assistant messages (MN-P05-004). */
   branchControlsFor?: (message: MockMessage) => SiblingPosition | null;
   onSwitchBranch?: (leafMessageId: string) => void;
+  /** Edit a user message / regenerate an assistant reply (MN-P05-005). */
+  onEditUser?: (message: MockMessage) => void;
+  onRegenerate?: (message: MockMessage) => void;
 }
 
 const NEAR_BOTTOM_PX = 120;
@@ -59,6 +62,8 @@ export function MessageList({
   renderAssistantContent,
   branchControlsFor,
   onSwitchBranch,
+  onEditUser,
+  onRegenerate,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
@@ -213,6 +218,26 @@ export function MessageList({
                             </span>
                           );
                         })()}
+                      {message.role === "user" && onEditUser ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditUser(message)}
+                          aria-label="Edit message"
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <Pencil aria-hidden className="size-3.5" /> Edit
+                        </button>
+                      ) : null}
+                      {message.role === "assistant" && onRegenerate ? (
+                        <button
+                          type="button"
+                          onClick={() => onRegenerate(message)}
+                          aria-label="Regenerate response"
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <RefreshCw aria-hidden className="size-3.5" /> Regenerate
+                        </button>
+                      ) : null}
                       {message.role === "assistant" && message.content ? (
                         <CopyButton text={message.content} />
                       ) : null}

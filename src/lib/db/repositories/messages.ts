@@ -159,6 +159,7 @@ export interface CreateAssistantMessageInput {
   modelId?: string | null;
   providerSlug?: string | null;
   modelKey?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export async function createAssistantMessage(
@@ -181,6 +182,7 @@ export async function createAssistantMessage(
       modelId: input.modelId ?? null,
       providerSlug: input.providerSlug ?? null,
       modelKey: input.modelKey ?? null,
+      idempotencyKey: input.idempotencyKey ?? null,
     })
     .returning();
 
@@ -310,6 +312,22 @@ export async function setActiveLeafMessage(
     .where(eq(conversations.id, conversationId));
 
   return leaf;
+}
+
+/** Load one message owned (via its conversation) by the user. */
+export async function getOwnedMessageById(
+  db: Db,
+  userId: string,
+  messageId: string,
+): Promise<MessageRow | null> {
+  const [owned] = await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(eq(messages.id, messageId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  return owned?.message ?? null;
 }
 
 /** Find a user message by its idempotency key within a conversation. */
