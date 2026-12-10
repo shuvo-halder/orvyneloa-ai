@@ -7,8 +7,8 @@ This file is the concise operating contract for every AI coding agent. Detailed 
 ## Current Repository State
 
 - Version: `0.1.0-alpha`
-- Phase: Phase 02 — Authentication and Persistence (code-first per ADR-021; MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED on DB availability). MN-P01-001…006 DONE; MN-P01-007/008 BLOCKED.
-- Application implementation: foundation + Phase 02 code (Better Auth config/generated schema, provisioning, login/logout UI, guards/proxy, origin + rate limiting, conversation/message schemas+repositories+APIs) exists and builds/tests pass at unit level. No live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021).
+- Phase: Phase 03 — Chat Workspace (code-first per ADR-021; MN-P03-001…008 REVIEW). MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
+- Application implementation: foundation + Phase 02 auth/persistence code + Phase 03 chat workspace UI (responsive shell/sidebar, composer/message list, safe Markdown/Shiki, themes/shortcuts, localStorage mock persistence path per ADR-019). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021).
 - Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE).
 - Git: branch `master`; Phase 01 committed as `e5d7e5d` (not pushed); Phase 02 changes uncommitted. Do not commit/push without authorization.
 - Read `node_modules/next/dist/docs/` before writing Next.js code; this Next.js version (16.5.1) has breaking changes from older versions.
@@ -206,7 +206,7 @@ The next agent must not need this chat transcript or hidden reasoning. Documenta
 - Do not force push, destructively reset, or overwrite user work.
 - Do not initialize Git, commit, or push without user authorization.
 - The repository is currently not a Git repository.
-- Owner workflow (2026-12-10): develop on a dedicated feature branch (`feat/phase-02-auth-persistence`); commit after each completed task/step on that branch; the owner merges later. Do not push unless asked.
+- Owner workflow (2026-12-10): develop on a dedicated feature branch per phase (currently `feat/phase-03-chat-workspace`, branched from `feat/phase-02-auth-persistence`); commit after each completed task/step on that branch; push when the phase is complete (owner instruction); the owner merges later.
 
 ## Out of Scope for the MVP
 

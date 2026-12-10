@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 7 REVIEW, 45 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 15 REVIEW, 37 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -503,10 +503,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-001 through MN-P03-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Run responsive, accessibility, search, persistence, and mock chat E2E tests; complete phase gate.
 - **Acceptance criteria:** Workspace works at mobile/desktop widths; mock path persists; docs/progress/handover updated with actual evidence.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Gate executed code-first under ADR-021: `pnpm lint`/`typecheck`/`format:check` exit 0; unit tests 55/55 (incl. grouping/search, mock CRUD + reload round-trip, composer keydown, mock chunking, Markdown XSS/link/image/code safety); `pnpm test:integration` 1 skipped (no DB); `pnpm build` passed; Playwright 3/3 passed (unauthenticated `/` and `/c/[id]` redirect to login, login render). Responsive shell, drawer, menus, and states are implemented with aria labels/focus handling, but authenticated visual checks at 360/768/1440px and keyboard/screen-reader passes require a database-backed session and remain pending (ADR-021). Phase 03 tasks MN-P03-001…008 are REVIEW; the Phase 03 gate closes only with that live verification.
 - **Related files:** `tests/e2e/`, `docs/TESTING.md`, `docs/PROGRESS.md`
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 7 |
-| TODO | 45 |
+| REVIEW | 15 |
+| TODO | 37 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 7 REVIEW (MN-P02-001…007 code-complete, live DB verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 45 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 15 REVIEW (MN-P02-001…007 and MN-P03-001…008 code-complete, live DB/authenticated-browser verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 38 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

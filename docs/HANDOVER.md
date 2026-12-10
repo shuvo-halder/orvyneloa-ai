@@ -1,12 +1,12 @@
 # ModelNest — Handover
 
-- **Last updated:** 2026-12-10 07:05 UTC
+- **Last updated:** 2026-12-10 07:55 UTC
 - **Version:** `0.1.0-alpha`
-- **Current phase:** Phase 02 — Authentication and Persistence (code-first, ADR-021)
-- **Active task:** none — MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED
-- **Last completed task:** `MN-P01-006` — Playwright End-to-End Harness (MN-P02-007 code-complete in REVIEW)
-- **Git branch/worktree:** Feature branch `feat/phase-02-auth-persistence` (owner merges later); Phase 01 committed on `master` as `e5d7e5d` (not pushed); Phase 02 work commits on the feature branch after each completed task. Untracked `docs/gpt-plan.md` is not agent-created — do not touch it.
-- **Next task:** Phase 03 (`MN-P03-001`) code-first, or unblock DB verification (MN-P01-007/008, MN-P02-008/009) when PostgreSQL/Docker is available.
+- **Current phase:** Phase 03 — Chat Workspace (code-first, ADR-021)
+- **Active task:** none — MN-P03-001…008 REVIEW, MN-P02-008/009 BLOCKED
+- **Last completed task:** `MN-P01-006` DONE; MN-P03-008 code-complete in REVIEW
+- **Git branch/worktree:** Feature branch `feat/phase-03-chat-workspace` (owner merges later), per-task commits; parent branch `feat/phase-02-auth-persistence` @ `1a0cfa3` pushed; `master` @ `e5d7e5d` pushed. Untracked `docs/gpt-plan.md` is not agent-created — do not touch it.
+- **Next task:** Phase 04 (`MN-P04-001`) on new branch `feat/phase-04-ai-gateway`, or unblock DB verification when PostgreSQL/Docker is available.
 
 ## 1. Project Summary
 
@@ -35,8 +35,9 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
   - Vitest: 11 unit tests pass. Playwright Chromium: 1 smoke E2E passes.
   - Drizzle ORM/Kit config, lazy pg client, foundation schema (`ai_providers`, `ai_models`, `rate_limits`), generated migration `drizzle/0000_foundation.sql`; `drizzle-kit check` passes.
   - Development `docker-compose.yml` + `.dockerignore` (unvalidated: Docker unavailable).
-- Phase 02 code-first (ADR-021, all REVIEW pending live DB): Better Auth config + CLI-generated schema/migration (`drizzle/0001_auth.sql`), idempotent admin provisioning, login/logout UI + `/api/auth/[...all]`, server guards + Next 16 proxy, origin validation, PostgreSQL-backed rate limiting (login hook), `conversations`/`messages` schemas + migrations (`0002`/`0003`), repositories, and conversation/message APIs. Unit tests 38/38, lint/typecheck/build pass, E2E 2/2 (redirect + login render).
-- Not implemented: chat workspace UI, AI gateway, settings, deployment (Phases 03–08). Live DB migration, compose startup, integration and restart-persistence verification are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
+- Phase 02 code-first (ADR-021, all REVIEW pending live DB): Better Auth config + CLI-generated schema/migration (`drizzle/0001_auth.sql`), idempotent admin provisioning, login/logout UI + `/api/auth/[...all]`, server guards + Next 16 proxy, origin validation, PostgreSQL-backed rate limiting (login hook), `conversations`/`messages` schemas + migrations (`0002`/`0003`), repositories, and conversation/message APIs. Unit tests 38/38 at that checkpoint, lint/typecheck/build pass, E2E 2/2 (redirect + login render).
+- Phase 03 code-first (ADR-021, all REVIEW pending live DB/authenticated browser): responsive workspace shell + sidebar (grouping/search/management), composer/message list with states, safe Markdown/Shiki rendering, theme/shortcuts/a11y, and a localStorage mock persistence path (ADR-019) with simulated streaming. Unit tests 55/55, E2E 3/3, build passes.
+- Not implemented: AI gateway/streaming to providers, context/branching UI, settings/usage pages, deployment (Phases 04–08). Live DB migration, compose startup, integration, restart-persistence, and authenticated visual checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
 
 ### Documentation Created
 
@@ -63,18 +64,18 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 
 ## 3. Current Phase and Gate
 
-Phase 00 is approved and complete. Phase 01 is complete except live DB/Docker verification. Phase 02 is code-complete in REVIEW:
+Phase 00 is approved and complete. Phase 01 is complete except live DB/Docker verification. Phases 02–03 are code-complete in REVIEW:
 
 - `MN-P00-001`…`MN-P00-018`: DONE (approval recorded 2026-12-09).
 - `MN-P01-001`…`MN-P01-006`: DONE. `MN-P01-007`, `MN-P01-008`: BLOCKED (Docker/PostgreSQL unavailable; ADR-021).
-- `MN-P02-001`…`MN-P02-007`: REVIEW (implemented and unit/build-verified; live DB behavior pending).
+- `MN-P02-001`…`MN-P02-007`, `MN-P03-001`…`MN-P03-008`: REVIEW (implemented and unit/build/E2E-verified; live DB/authenticated-browser behavior pending).
 - `MN-P02-008`, `MN-P02-009`: BLOCKED (integration/restart verification needs a database).
 
 ## 4. Exact Remaining Work
 
-1. Phase 03 (`MN-P03-001` onward) may proceed code-first under ADR-021.
-2. When a database is available (Docker/PostgreSQL 16+): `docker compose config` → `docker compose up` → `pnpm db:migrate` (0000–0003) → `pnpm admin:provision` → `pnpm test:integration` → restart-persistence check. Record results; move MN-P02-001…007 REVIEW → DONE and unblock MN-P01-007/008, MN-P02-008/009 only with live evidence.
-3. Optionally authorize a Git commit for Phase 02 (and push `e5d7e5d` + Phase 02).
+1. Phase 04 (`MN-P04-001` onward, branch `feat/phase-04-ai-gateway`) may proceed code-first under ADR-021, replacing the Phase 03 mock path (ADR-019).
+2. When a database is available (Docker/PostgreSQL 16+): `docker compose config` → `docker compose up` → `pnpm db:migrate` (0000–0003) → `pnpm admin:provision` → `pnpm test:integration` → restart-persistence + authenticated visual checks. Record results; move REVIEW tasks → DONE and unblock MN-P01-007/008, MN-P02-008/009 only with live evidence.
+3. Owner merges feature branches (`feat/phase-02-auth-persistence`, then `feat/phase-03-chat-workspace`) into `master`.
 
 Do not fabricate migration/compose/integration results. Do not touch the untracked `docs/gpt-plan.md`.
 
@@ -177,7 +178,7 @@ Phase 02 checks (2026-12-10 session, code-first per ADR-021):
 - MN-P01-007/008 and MN-P02-008/009 BLOCKED: Docker/Compose and `psql` unavailable; live migration/compose/integration/restart unverified (KI-002/KI-003, ADR-021).
 - Global `corepack enable` fails EPERM here; pnpm 12.28.0 runs via its `pnpm.mjs` entrypoint locally. Stock Corepack 0.34.2 cannot shim pnpm 12 — use current Corepack on fresh machines (KI-001 updated).
 - TypeScript side-by-side: `tsc` is TS 7.0.2 (`@typescript/native`), ESLint uses aliased TS 6; pnpm reports 2 peer warnings (expected per Next 16 docs) while lint/typecheck/build pass.
-- Phase 01 committed as `e5d7e5d` (not pushed); Phase 02 changes uncommitted; no push authorized yet.
+- Phase 01 committed as `e5d7e5d` and pushed to `origin/master`; Phase 02 committed on `feat/phase-02-auth-persistence` (`1a0cfa3`, pushed); Phase 03 commits land on `feat/phase-03-chat-workspace` after each task (owner workflow).
 - No external provider verified; external providers disabled.
 - Free-only application filtering cannot guarantee zero provider charges.
 - Untracked `docs/gpt-plan.md` exists in the working tree and was not created by the Phase 01 agent — preserve it.
@@ -197,15 +198,16 @@ Current local environment is Windows 10. Target deployment is Linux VPS.
 
 ## 10. Git and Worktree Status
 
-- Git initialized: **Yes** (by owner; branch `master`, remote `origin`).
-- Last verified commit on `master`: `e5d7e5d` (`feat: phase 01 foundation scaffold (MN-P01)`), ahead of `origin/master`, not pushed.
-- Active branch: `feat/phase-02-auth-persistence` — Phase 02 commits land here after each completed task (owner instruction 2026-12-10); the owner merges later. See `git log` on this branch for the exact Phase 02 commit(s).
+- Git initialized: **Yes** (by owner; branches `master` + feature branches, remote `origin`).
+- `master`: `e5d7e5d` (`feat: phase 01 foundation scaffold (MN-P01)`), pushed to `origin/master`.
+- `feat/phase-02-auth-persistence`: `1a0cfa3`, pushed.
+- Active branch: `feat/phase-03-chat-workspace` (branched from phase-02 branch) — per-task commits; owner merges later. See `git log` on this branch for exact Phase 03 commits.
 - Worktree: Untracked `docs/gpt-plan.md` is not agent-created — preserve it and keep it out of commits.
-- Do not push, force push, or reset without owner authorization.
+- Push only when the owner asks (phase-complete push is the current instruction).
 
 ## 11. Current Task Status
 
-No task is IN_PROGRESS. MN-P02-001…007 are REVIEW (code-complete, live DB verification pending). MN-P01-007/008 and MN-P02-008/009 are BLOCKED.
+No task is IN_PROGRESS. MN-P02-001…007 and MN-P03-001…008 are REVIEW (code-complete, live DB verification pending). MN-P01-007/008 and MN-P02-008/009 are BLOCKED.
 
 Acceptance criteria to unblock:
 
@@ -217,7 +219,7 @@ Acceptance criteria to unblock:
 
 ## 12. Recommended Next Task
 
-**Phase 03 — Chat Workspace (`MN-P03-001`: responsive app shell), code-first under ADR-021**, or unblock the DB verification tasks above when a database is available.
+**Phase 04 — AI Gateway and Streaming (`MN-P04-001`: provider adapter interface), code-first under ADR-021 on new branch `feat/phase-04-ai-gateway`**, or unblock the DB verification tasks above when a database is available.
 
 Before writing Next.js code, read the relevant guide in the installed `node_modules/next/dist/docs/` (Next.js 16.5.1 breaking changes; `next dev` also maintains the agent-rules blocks in `AGENTS.md`).
 
@@ -236,8 +238,9 @@ Before writing Next.js code, read the relevant guide in the installed `node_modu
 - [x] Phase 00 owner approval.
 - [x] Next agent confirms working tree before changes.
 - [ ] Docker/PostgreSQL verification (MN-P01-007/008, MN-P02-008/009).
-- [x] Phase 01 Git commit (`e5d7e5d`, not pushed).
-- [ ] Phase 02 Git commit (requires authorization).
+- [x] Phase 01 Git commit (`e5d7e5d`, pushed).
+- [x] Phase 02 Git commit (`1a0cfa3` on feature branch, pushed).
+- [ ] Phase 03 Git commits pushed at phase completion (owner merges later).
 
 ## 14. Continuation Rule
 
