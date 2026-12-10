@@ -1,0 +1,97 @@
+import { eq } from "drizzle-orm";
+
+import type { Db } from "@/lib/db/client";
+import { userSettings } from "@/lib/db/schema";
+import type { SettingsPatch } from "@/lib/validation/settings";
+
+/**
+ * User settings repository (MN-P06-001). One row per user, created
+ * lazily on first write; reads fall back to documented defaults.
+ */
+
+export type UserSettingsRow = typeof userSettings.$inferSelect;
+
+export interface EffectiveSettings {
+  defaultProviderId: string | null;
+  defaultModelId: string | null;
+  systemPrompt: string | null;
+  contextTokenLimit: number | null;
+  maxOutputTokens: number | null;
+  theme: "system" | "light" | "dark";
+  freeOnly: boolean;
+  fallbackEnabled: boolean;
+  summarizationEnabled: boolean;
+}
+
+export const DEFAULT_SETTINGS: EffectiveSettings = {
+  defaultProviderId: null,
+  defaultModelId: null,
+  systemPrompt: null,
+  contextTokenLimit: null,
+  maxOutputTokens: null,
+  theme: "system",
+  freeOnly: true,
+  fallbackEnabled: false,
+  summarizationEnabled: false,
+};
+
+export function toEffectiveSettings(row: UserSettingsRow | null | undefined): EffectiveSettings {
+  if (!row) return { ...DEFAULT_SETTINGS };
+  return {
+    defaultProviderId: row.defaultProviderId,
+    defaultModelId: row.defaultModelId,
+    systemPrompt: row.systemPrompt,
+    contextTokenLimit: row.contextTokenLimit,
+    maxOutputTokens: row.maxOutputTokens,
+    theme: row.theme,
+    freeOnly: row.freeOnly,
+    fallbackEnabled: row.fallbackEnabled,
+    summarizationEnabled: row.summarizationEnabled,
+  };
+}
+
+export async function getSettingsRow(db: Db, userId: string): Promise<UserSettingsRow | null> {
+  const [row] = await db
+    .select()
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getEffectiveSettings(db: Db, userId: string): Promise<EffectiveSettings> {
+  return toEffectiveSettings(await getSettingsRow(db, userId));
+}
+
+export async function upsertSettings(
+  db: Db,
+  userId: string,
+  patch: SettingsPatch,
+): Promise<EffectiveSettings> {
+  const set: Partial<UserSettingsRow> = {};
+  if (patch.defaultProviderId !== undefined) set.defaultProviderId = patch.defaultProviderId;
+  if (patch.defaultModelId !== undefined) set.defaultModelId = patch.defaultModelId;
+  if (patch.systemPrompt !== undefined) set.systemPrompt = patch.systemPrompt;
+  if (patch.contextTokenLimit !== undefined) set.contextTokenLimit = patch.contextTokenLimit;
+  if (patch.maxOutputTokens !== undefined) set.maxOutputTokens = patch.maxOutputTokens;
+  if (patch.theme !== undefined) set.theme = patch.theme;
+  if (patch.freeOnly !== undefined) set.freeOnly = patch.freeOnly;
+  if (patch.fallbackEnabled !== undefined) set.fallbackEnabled = patch.fallbackEnabled;
+  if (patch.summarizationEnabled !== undefined) {
+    set.summarizationEnabled = patch.summarizationEnabled;
+  }
+
+  const [row] = await db
+    .insert(userSettings)
+    .values({ userId, ...set })
+    .onConflictDoUpdate({ target: userSettings.userId, set })
+    .returning();
+
+  return toEffectiveSettings(row);
+}
+
+/** Clear all user-set values back to documented defaults (MN-P06-004). */
+export async function resetSettings(db: Db, userId: string): Promise<EffectiveSettings> {
+  await db.delete(userSettings).where(eq(userSettings.userId, userId));
+  return { ...DEFAULT_SETTINGS };
+}

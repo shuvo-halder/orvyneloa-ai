@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  resolveUsageWindow,
+  updateSettingsSchema,
+  usageQuerySchema,
+  validateSettingsPatch,
+} from "@/lib/validation/settings";
+import { DEFAULT_SETTINGS, toEffectiveSettings } from "@/lib/db/repositories/settings";
+
+describe("updateSettingsSchema (MN-P06-001)", () => {
+  it("accepts a valid patch and rejects unknown keys (strict)", () => {
+    expect(updateSettingsSchema.parse({ freeOnly: true }).freeOnly).toBe(true);
+    expect(updateSettingsSchema.parse({ theme: "dark" }).theme).toBe("dark");
+    expect(() => updateSettingsSchema.parse({ apiKey: "secret" })).toThrow();
+    expect(() => updateSettingsSchema.parse({})).toThrow();
+  });
+
+  it("bounds context/output limits", () => {
+    expect(() => updateSettingsSchema.parse({ contextTokenLimit: 10 })).toThrow();
+    expect(() => updateSettingsSchema.parse({ maxOutputTokens: 0 })).toThrow();
+    expect(() => updateSettingsSchema.parse({ maxOutputTokens: 100_000 })).toThrow();
+    expect(
+      updateSettingsSchema.parse({ contextTokenLimit: null, maxOutputTokens: null }),
+    ).toMatchObject({ contextTokenLimit: null, maxOutputTokens: null });
+  });
+
+  it("requires explicit confirmation to disable free-only", () => {
+    expect(validateSettingsPatch({ freeOnly: false })).toContain("confirmation");
+    expect(validateSettingsPatch({ freeOnly: false, confirmFreeOnlyDisable: true })).toBeNull();
+    expect(validateSettingsPatch({ freeOnly: true })).toBeNull();
+    expect(validateSettingsPatch({ fallbackEnabled: true })).toBeNull();
+  });
+});
+
+describe("toEffectiveSettings defaults", () => {
+  it("fails closed (freeOnly on, fallback/summarization off) with no row", () => {
+    expect(toEffectiveSettings(null)).toEqual(DEFAULT_SETTINGS);
+    expect(DEFAULT_SETTINGS.freeOnly).toBe(true);
+    expect(DEFAULT_SETTINGS.fallbackEnabled).toBe(false);
+    expect(DEFAULT_SETTINGS.summarizationEnabled).toBe(false);
+  });
+});
+
+describe("usage window (MN-P06-005 foundation)", () => {
+  it("defaults to the last 30 days and caps span at 90 days", () => {
+    const now = new Date("2026-12-10T00:00:00.000Z");
+
+    const def = resolveUsageWindow({}, now);
+    expect(def.to).toEqual(now);
+    expect(now.getTime() - def.from.getTime()).toBe(30 * 24 * 60 * 60 * 1000);
+
+    const capped = resolveUsageWindow({ from: "2026-01-01T00:00:00.000Z" }, now);
+    expect(now.getTime() - capped.from.getTime()).toBe(90 * 24 * 60 * 60 * 1000);
+  });
+
+  it("rejects invalid usage query values", () => {
+    expect(() => usageQuerySchema.parse({ status: "bogus" })).toThrow();
+    expect(() => usageQuerySchema.parse({ limit: "0" })).toThrow();
+    expect(usageQuerySchema.parse({}).limit).toBe(50);
+  });
+});

@@ -713,10 +713,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P05-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build general settings page/API for defaults, theme, free-only, fallback, and data controls.
 - **Acceptance criteria:** Settings persist; validation; free-only default; explicit confirmation for risky changes; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Settings repository (`src/lib/db/repositories/settings.ts`: lazy upsert, fail-closed defaults freeOnly=true/fallback=false/summarization=false) + strict Zod schema (`src/lib/validation/settings.ts`: bounded limits, strict unknown-key rejection, pure `validateSettingsPatch` requiring explicit confirmation to disable free-only) + expanded `GET/PATCH /api/settings` (FK-existence checks for default provider/model, origin + rate limiting). `/settings/general` page (default model select from the eligibility-aware catalog, theme select synced to ThemeProvider, free-only/fallback/summarization toggles with confirm-before-disable, save/error states) under a new settings nav layout. Tests (`tests/unit/settings.test.ts`, 6 tests): schema strictness/bounds, confirmation rule, fail-closed defaults, usage-window bounds. Lint/typecheck/build pass (`/settings/general` route present). Persistence against a live DB pending (ADR-021).
 - **Related files:** `src/app/settings/`, settings API, `user_settings`
 
 ## MN-P06-002 — Implement Provider Management and Consent UI
