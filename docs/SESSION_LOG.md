@@ -348,6 +348,36 @@ Final re-validation highlights:
 - Live DB verification backlog unchanged (MN-P01-007/008, MN-P02-008/009 BLOCKED).
 - Owner merges `feat/phase-05-context-advanced` into `master` later. Preserve untracked `docs/gpt-plan.md`.
 
+---
+
+## Session 2026-12-10 — Phase 06 Settings and Usage
+
+- **Date/time:** 2026-12-10 ≈09:58–11:10 UTC
+- **Agent/model:** OpenCode coding agent using Muse Ember 1.1 Free
+- **Phase:** Phase 06 — Settings and Usage (branch `feat/phase-06-settings-usage`)
+- **Task IDs:** `MN-P06-001`…`MN-P06-006` (all REVIEW, code-first per ADR-021)
+
+### Work Performed (per task, per-task commits)
+
+- MN-P06-001 (`1d7b406`): settings repository + strict Zod schema (fail-closed defaults, confirmation to disable free-only), expanded settings API with FK checks, settings nav layout, general settings page.
+- MN-P06-002 (`469cec7`): providers API verification fields + consent-gated metadata PATCH; providers page enable/disable. Fixed Phase 04 consent query scoping to the current user.
+- MN-P06-003 (`45f3948`): pricing badge helper, strict model PATCH (https source + timestamp required for verified-free), models page, capabilities column typed `string[]` (migration `0006`).
+- MN-P06-004 (`ced9f04`): system prompt + context/output limit controls with confirmed reset on the general page.
+- MN-P06-005 (`ae11138`): bounded/filterable usage API (30d default, 90d cap) + usage overview page (reported vs estimated separate; quota only when actually reported).
+- MN-P06-006 (`ddc0bc7` + gate): full data export (whitelisted JSON) and typed-confirmation deletion (strict rate limit, cascade semantics, ADR-017), data settings page.
+
+### Tests Executed (actual results)
+
+- Gate: format:check pass (LF normalization; no content churn), lint 0, typecheck 0 (a variable-shadowing bug in data export was caught by tsc and fixed), unit tests 135/135, integration 1 skipped (no DB), build pass, E2E 3/3.
+- No deletion/export was executed against any database; no external provider contacted.
+
+### Remaining Work
+
+- Phase 07 (`MN-P07-001…`) on `feat/phase-07-production` — its live gates need Docker/PostgreSQL.
+- Live DB verification backlog unchanged (MN-P01-007/008, MN-P02-008/009 BLOCKED; Phases 02–06 REVIEW).
+- Owner merges `feat/phase-06-settings-usage` into `master` later. Preserve untracked `docs/gpt-plan.md`.
+
+
 
 
 

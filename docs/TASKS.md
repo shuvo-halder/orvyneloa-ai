@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 32 REVIEW, 20 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 38 REVIEW, 14 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 32 |
-| TODO | 20 |
+| REVIEW | 38 |
+| TODO | 14 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 32 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009 and MN-P05-001…008 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 20 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 38 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008 and MN-P06-001…006 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 20 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
