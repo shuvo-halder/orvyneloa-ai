@@ -654,10 +654,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P04-009
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement branch creation, active leaf updates, and branch navigation UI.
 - **Acceptance criteria:** Old branches preserved; active path deterministic; parent/conversation invariants; export compatibility.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Pure path/sibling helpers (`src/lib/chat/branching.ts`: leaf→root walk with cycle/missing guards, sibling positions) shared by mock and API messages. Server: `setActiveLeafMessage` repository (ownership + same-conversation leaf invariants) and `POST /api/conversations/[id]/branches` returning the new active path; `GET .../messages` now also returns `activeLeafMessageId`. Mock store gained `activeLeafId` (seeded, updated on append, `setMockActiveLeaf`). UI: `MessageList` shows previous/next branch controls with position (`1/2`) for multi-response parents; real workspace loads `branch=all`, renders the active path, and persists switches via the branches endpoint (reverting on failure); mock workspace renders its active path with local switching. Tests (`tests/unit/branching.test.ts`, 4 tests): path walking, cycle guard, sibling positions, mock leaf updates. Lint/typecheck exit 0; targeted tests pass. Live branch switching against a DB pending (ADR-021).
 - **Related files:** message repository/API, chat UI, tests
 
 ## MN-P05-005 — Implement Edit and Regenerate Flows

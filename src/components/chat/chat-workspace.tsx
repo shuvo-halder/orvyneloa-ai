@@ -6,7 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/chat/composer";
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { MessageList } from "@/components/chat/message-list";
-import { appendMockMessage, updateMockMessage, type MockMessage } from "@/lib/chat/mock-store";
+import { getActivePath, getSiblingPosition } from "@/lib/chat/branching";
+import {
+  appendMockMessage,
+  setMockActiveLeaf,
+  updateMockMessage,
+  type MockMessage,
+} from "@/lib/chat/mock-store";
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
 import { formatContextNotice } from "@/lib/chat/context-notice";
 import { parseSseChunk, readModelSelection } from "@/lib/chat/sse";
@@ -143,7 +149,16 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
         gateway replaces this path in Phase 04.
       </p>
       <MessageList
-        messages={conversation.messages}
+        messages={getActivePath(
+          conversation.messages,
+          conversation.activeLeafId ?? conversation.messages.at(-1)?.id ?? null,
+        )}
+        branchControlsFor={(message) =>
+          message.role === "assistant" ? getSiblingPosition(conversation.messages, message) : null
+        }
+        onSwitchBranch={(leafId) =>
+          update((current) => setMockActiveLeaf(current, conversationId, leafId))
+        }
         renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
       />
       <Composer
@@ -172,17 +187,22 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [contextNotice, setContextNotice] = useState<string | null>(null);
+  const [activeLeafId, setActiveLeafId] = useState<string | null | undefined>(undefined);
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
     try {
       const response = await fetch(
-        `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/messages?branch=all`,
       );
       if (!response.ok) throw new Error("load failed");
-      const data = (await response.json()) as { items: ApiMessage[] };
+      const data = (await response.json()) as {
+        items: ApiMessage[];
+        activeLeafMessageId?: string | null;
+      };
       setError(null);
+      setActiveLeafId(data.activeLeafMessageId ?? undefined);
       setMessages(
         data.items.map((m) => ({
           id: m.id,
@@ -209,6 +229,30 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     void load();
   }, [load]);
 
+  const displayedMessages = getActivePath(
+    messages,
+    activeLeafId === undefined ? (messages.at(-1)?.id ?? null) : activeLeafId,
+  );
+
+  async function handleSwitchBranch(leafMessageId: string) {
+    const previous = activeLeafId;
+    setActiveLeafId(leafMessageId);
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/branches`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leafMessageId }),
+        },
+      );
+      if (!response.ok) throw new Error("branch switch failed");
+    } catch {
+      setActiveLeafId(previous);
+      setError("Could not switch branch. Please try again.");
+    }
+  }
+
   async function handleSend(content: string) {
     if (streaming) return;
     const selection = readModelSelection();
@@ -217,11 +261,12 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     let assistantId = tempAssistantId;
 
     setError(null);
+    setActiveLeafId(tempAssistantId);
     setMessages((current) => [
       ...current,
       {
         id: tempUserId,
-        parentId: current.at(-1)?.id ?? null,
+        parentId: displayedMessages.at(-1)?.id ?? null,
         role: "user",
         content,
         status: "completed",
@@ -438,13 +483,17 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         </div>
       )}
       <MessageList
-        messages={messages}
+        messages={displayedMessages}
         loading={loading}
         error={error}
         onRetry={() => {
           setLoading(true);
           void load();
         }}
+        branchControlsFor={(message) =>
+          message.role === "assistant" ? getSiblingPosition(messages, message) : null
+        }
+        onSwitchBranch={(leafId) => void handleSwitchBranch(leafId)}
         renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
       />
       <Composer

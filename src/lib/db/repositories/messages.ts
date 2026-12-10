@@ -290,6 +290,28 @@ export async function updateAssistantContent(
   return row as MessageRow;
 }
 
+/** Set a conversation's active leaf (branch switching, MN-P05-004). */
+export async function setActiveLeafMessage(
+  db: Db,
+  userId: string,
+  conversationId: string,
+  leafMessageId: string,
+): Promise<MessageRow> {
+  await assertOwnedConversation(db, userId, conversationId);
+
+  const [leaf] = await db.select().from(messages).where(eq(messages.id, leafMessageId)).limit(1);
+  if (!leaf || leaf.conversationId !== conversationId) {
+    throw new ResourceNotFoundError();
+  }
+
+  await db
+    .update(conversations)
+    .set({ activeLeafMessageId: leafMessageId, updatedAt: new Date() })
+    .where(eq(conversations.id, conversationId));
+
+  return leaf;
+}
+
 /** Find a user message by its idempotency key within a conversation. */
 export async function findUserMessageByIdempotencyKey(
   db: Db,

@@ -14,6 +14,7 @@ export interface MockConversation {
   title: string;
   selectedModelId: string | null;
   systemPrompt: string | null;
+  activeLeafId?: string | null;
   isPinned: boolean;
   archivedAt: number | null;
   createdAt: number;
@@ -60,6 +61,7 @@ export function createSeedState(now: number = Date.now()): MockState {
         title: "Welcome to ModelNest",
         selectedModelId: "mock-fast",
         systemPrompt: null,
+        activeLeafId: `${welcomeId}-m2`,
         isPinned: true,
         archivedAt: null,
         createdAt: daysAgo(now, 2),
@@ -94,6 +96,7 @@ export function createSeedState(now: number = Date.now()): MockState {
         title: "Example code block",
         selectedModelId: "mock-deep",
         systemPrompt: null,
+        activeLeafId: `${codeId}-m2`,
         isPinned: false,
         archivedAt: null,
         createdAt: daysAgo(now, 9),
@@ -157,6 +160,7 @@ export function createMockConversation(
     title: input.title?.trim() ? input.title.trim() : "New chat",
     selectedModelId: input.modelId ?? "mock-fast",
     systemPrompt: null,
+    activeLeafId: null,
     isPinned: false,
     archivedAt: null,
     createdAt: now,
@@ -241,6 +245,7 @@ export function appendMockMessage(
       conversation.messages.length === 0 && full.role === "user"
         ? deriveTitleFromMessage(full.content)
         : conversation.title,
+    activeLeafId: full.id,
     messages: [...conversation.messages, full],
     updatedAt: full.createdAt,
     lastMessageAt: full.createdAt,
@@ -260,6 +265,18 @@ export function updateMockMessage(
     messages: conversation.messages.map((message) =>
       message.id === messageId ? { ...message, ...patch } : message,
     ),
+    updatedAt: Date.now(),
+  }));
+}
+
+export function setMockActiveLeaf(
+  state: MockState,
+  conversationId: string,
+  leafId: string | null,
+): MockState {
+  return mapConversation(state, conversationId, (conversation) => ({
+    ...conversation,
+    activeLeafId: leafId,
     updatedAt: Date.now(),
   }));
 }

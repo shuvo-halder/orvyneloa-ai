@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db/client";
+import { getOwnedConversation } from "@/lib/db/repositories/conversations";
 import {
   getActiveBranchMessages,
   getMessagePath,
@@ -29,7 +30,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         ? await listConversationMessages(getDb(), user.id, parsedId.data)
         : await getActiveBranchMessages(getDb(), user.id, parsedId.data);
 
-    return jsonResponse({ items: rows.map(serializeMessage) });
+    const conversation = await getOwnedConversation(getDb(), user.id, parsedId.data);
+
+    return jsonResponse({
+      items: rows.map(serializeMessage),
+      activeLeafMessageId: conversation?.activeLeafMessageId ?? null,
+    });
   } catch (error) {
     return handleApiError(error);
   }
