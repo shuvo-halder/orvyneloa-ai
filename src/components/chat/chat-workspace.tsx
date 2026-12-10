@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Composer } from "@/components/chat/composer";
+import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { MessageList } from "@/components/chat/message-list";
 import { appendMockMessage, updateMockMessage, type MockMessage } from "@/lib/chat/mock-store";
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
@@ -136,7 +137,10 @@ export function ChatWorkspace({ conversationId }: { conversationId: string }) {
         Mock data — development preview. Messages stay in this browser (localStorage); the server
         gateway replaces this path in Phase 04.
       </p>
-      <MessageList messages={conversation.messages} />
+      <MessageList
+        messages={conversation.messages}
+        renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
+      />
       <Composer
         onSend={handleSend}
         streaming={streamingId !== null}

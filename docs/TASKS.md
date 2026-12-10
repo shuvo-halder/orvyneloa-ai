@@ -470,10 +470,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Render Markdown without raw HTML, add Shiki highlighting and copy-code actions.
 - **Acceptance criteria:** XSS attempts safe; dangerous links blocked; code copy works; mobile code scrolling; tests added.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/components/chat/markdown-message.tsx` (react-markdown 10.1.0 + remark-gfm 4.0.1 + shiki 4.6.1): raw HTML never rendered (no rehype-raw), custom `safeUrl` allowlist (http/https/mailto/tel/relative) drops `javascript:`/`data:` URLs, remote images return null (ADR-009), external links get `noopener noreferrer`, tables scroll horizontally, code blocks highlighted via Shiki `codeToHtml` (github-light/dark following the theme, plain fallback on failure) with language label + copy button. Wired as the assistant renderer in `ChatWorkspace`. SSR unit tests (`tests/unit/markdown.test.tsx`, 6 tests): bold/code rendering, `<script>` not emitted as an element, `javascript:` href blocked, safe https link attrs, no `<img>`, code-fence content escaped with Copy affordance. Actual runs: lint/typecheck exit 0, 54 unit tests pass, build passes. Browser clipboard/highlight visual check pending an authenticated session (ADR-021).
 - **Related files:** Markdown/code components, sanitization utilities, tests
 
 ## MN-P03-006 — Implement Themes, Keyboard Shortcuts, and Accessibility
