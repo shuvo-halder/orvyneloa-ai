@@ -183,6 +183,24 @@ export async function updateConversation(
   return row ?? null;
 }
 
+/**
+ * Manual context reset (MN-P05-002): clears the active leaf so the
+ * next turn starts a fresh branch. Stored history is never deleted.
+ */
+export async function resetConversationContext(
+  db: Db,
+  userId: string,
+  conversationId: string,
+): Promise<ConversationRow | null> {
+  const [row] = await db
+    .update(conversations)
+    .set({ activeLeafMessageId: null, updatedAt: new Date() })
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .returning();
+
+  return row ?? null;
+}
+
 export async function deleteConversation(
   db: Db,
   userId: string,

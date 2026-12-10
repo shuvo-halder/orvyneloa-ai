@@ -632,10 +632,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P1
 - **Depends on:** MN-P05-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Inform the user when older context is omitted and provide manual context reset.
 - **Acceptance criteria:** Notice is accurate; reset does not delete history; UI accessible; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Orchestrator now emits a `context.truncated` SSE event (dropped count from the builder) before streaming; the real workspace shows an accessible (`role="note"`) banner formatted by the pure, unit-tested `formatContextNotice` helper (singular/plural, states history is preserved) with a Reset context button. Manual reset: `POST /api/conversations/[id]/context/reset` (auth + origin + API rate limit) sets `active_leaf_message_id = null` via `resetConversationContext` — stored messages are untouched and remain exportable via `branch=all`; UI confirms first, is disabled while streaming, and reloads the (now empty) active branch. Tests: context-notice unit tests (3) plus existing builder truncation tests pass; lint/typecheck exit 0. Browser verification against a live DB pending (ADR-021).
 - **Related files:** context builder, chat UI, conversation settings
 
 ## MN-P05-003 — Implement Optional Summarization

@@ -8,6 +8,7 @@ import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { MessageList } from "@/components/chat/message-list";
 import { appendMockMessage, updateMockMessage, type MockMessage } from "@/lib/chat/mock-store";
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
+import { formatContextNotice } from "@/lib/chat/context-notice";
 import { parseSseChunk, readModelSelection } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
@@ -170,6 +171,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   const [messages, setMessages] = useState<MockMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [contextNotice, setContextNotice] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -310,6 +312,10 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
             setMessages((current) =>
               current.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
             );
+          } else if (raw.event === "context.truncated") {
+            const dropped =
+              typeof payload.droppedMessageCount === "number" ? payload.droppedMessageCount : 0;
+            setContextNotice(formatContextNotice(dropped));
           } else if (raw.event === "error") {
             setError(typeof payload.message === "string" ? payload.message : "Generation failed.");
           } else if (raw.event === "done") {
@@ -342,8 +348,57 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     abortRef.current?.abort();
   }
 
+  async function handleResetContext() {
+    if (streaming) return;
+    if (
+      !window.confirm(
+        "Reset context? Older messages stay saved in this conversation, but the provider will no longer receive them as context.",
+      )
+    ) {
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/context/reset`,
+        { method: "POST" },
+      );
+      if (!response.ok) throw new Error("reset failed");
+      setContextNotice(null);
+      setLoading(true);
+      await load();
+    } catch {
+      setError("Could not reset context. Please try again.");
+    }
+  }
+
   return (
     <div className="flex h-full flex-col">
+      {contextNotice ? (
+        <p
+          role="note"
+          className="mx-auto mt-3 w-[min(100%-2rem,48rem)] rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+        >
+          {contextNotice}{" "}
+          <button
+            type="button"
+            onClick={() => void handleResetContext()}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Reset context
+          </button>
+        </p>
+      ) : (
+        <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] justify-end">
+          <button
+            type="button"
+            onClick={() => void handleResetContext()}
+            disabled={streaming}
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+          >
+            Reset context
+          </button>
+        </div>
+      )}
       <MessageList
         messages={messages}
         loading={loading}

@@ -84,6 +84,7 @@ export type ChatStreamEvent =
     }
   | { type: "delta"; assistantMessageId: string; text: string }
   | { type: "usage"; assistantMessageId: string; usage: ProviderUsage }
+  | { type: "context.truncated"; assistantMessageId: string; droppedMessageCount: number }
   | {
       type: "done";
       assistantMessageId: string | null;
@@ -417,6 +418,13 @@ export async function executeChatTurn(
       safetyMarginTokens: limits.safetyMarginTokens,
     });
     estimatedInputTokens = built.estimatedInputTokens;
+    if (built.truncated) {
+      await emit({
+        type: "context.truncated",
+        assistantMessageId: assistant.id,
+        droppedMessageCount: built.droppedMessageCount,
+      });
+    }
 
     const runAttempt = async (attemptTarget: ResolvedTarget, attemptAssistant: MessageRow) => {
       let lastPersistedLength = 0;
