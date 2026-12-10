@@ -584,10 +584,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add abort propagation, idle/request timeouts, stale-stream reconciliation, and safe retry policy.
 - **Acceptance criteria:** Stop yields `cancelled`; disconnect does not become `completed`; stale streams become `interrupted`; no automatic midstream fallback.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Implemented with MN-P04-006 and covered by `tests/unit/streaming-runner.test.ts`: caller abort mid-stream → `cancelled` with partial content preserved; idle timeout (25ms test) → `interrupted` when deltas were emitted, `timeout` error code; pre-stream failure → `failed`; mid-stream failure → `interrupted` (never completed). Route links `request.signal` to the runner controller and aborts on client disconnect/cancel. Orchestrator fallback is pre-stream only (no delta emitted), retryable-only, excludes `rate_limited`/`quota_exhausted` (no quota circumvention), requires fallback enabled + consent + eligibility + a different provider. `reconcileStaleStreamingMessages` (messages repository) marks `streaming` rows older than 5 minutes as `interrupted` preserving partial content; the chat route runs it best-effort before each turn. Live disconnect/recovery behavior against a database remains pending (ADR-021).
 - **Related files:** streaming module, chat route, recovery job/service, tests
 
 ## MN-P04-008 — Build Model Selector, Consent, and Fallback UI
