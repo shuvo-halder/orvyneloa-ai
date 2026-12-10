@@ -32,6 +32,7 @@ import {
   type MessageRow,
 } from "@/lib/db/repositories/messages";
 import { insertUsageLog } from "@/lib/db/repositories/usage";
+import { getLatestSummary } from "@/lib/db/repositories/summaries";
 import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
 import { parseServerEnv } from "@/lib/validation/env";
 
@@ -410,9 +411,36 @@ export async function executeChatTurn(
       userContextLimit: settings?.contextTokenLimit ?? null,
       userMaxOutputTokens: settings?.maxOutputTokens ?? null,
     });
+    // Optional summarization (MN-P05-003): only when the user enabled
+    // it in settings; covered messages are replaced by the extractive
+    // summary for this request only — history stays stored verbatim.
+    let effectiveHistory = history;
+    let summaryText: string | null = null;
+    if (settings?.summarizationEnabled) {
+      const latestSummary = await getLatestSummary(db, input.userId, input.conversationId).catch(
+        () => null,
+      );
+      if (latestSummary?.coversToMessageId) {
+        const coverIndex = previousBranch.findIndex(
+          (m) => m.id === latestSummary.coversToMessageId,
+        );
+        if (coverIndex >= 0) {
+          effectiveHistory = [
+            ...previousBranch
+              .slice(coverIndex + 1)
+              .filter((m) => m.role === "user" || m.role === "assistant")
+              .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+            { role: "user" as const, content: input.content },
+          ];
+          summaryText = latestSummary.content;
+        }
+      }
+    }
+
     const built = buildContext({
       systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
-      history,
+      summary: summaryText,
+      history: effectiveHistory,
       contextLimit: limits.contextLimit,
       maxOutputTokens: limits.maxOutputTokens,
       safetyMarginTokens: limits.safetyMarginTokens,

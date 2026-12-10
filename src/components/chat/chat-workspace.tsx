@@ -348,6 +348,36 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     abortRef.current?.abort();
   }
 
+  async function handleSummarize() {
+    if (streaming) return;
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/summaries`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        let message = "Summarization is unavailable.";
+        try {
+          const data = (await response.json()) as { error?: { message?: string } };
+          if (data?.error?.message) message = data.error.message;
+        } catch {
+          // Keep generic message.
+        }
+        setError(message);
+        return;
+      }
+      setContextNotice(
+        "Extractive summary saved. Older messages will be represented by it in future requests; originals remain stored.",
+      );
+    } catch {
+      setError("Could not create a summary. Please try again.");
+    }
+  }
+
   async function handleResetContext() {
     if (streaming) return;
     if (
@@ -388,7 +418,15 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           </button>
         </p>
       ) : (
-        <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] justify-end">
+        <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => void handleSummarize()}
+            disabled={streaming}
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+          >
+            Summarize older context
+          </button>
           <button
             type="button"
             onClick={() => void handleResetContext()}

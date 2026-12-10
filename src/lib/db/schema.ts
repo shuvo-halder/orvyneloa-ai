@@ -244,6 +244,32 @@ export const messages = pgTable(
 
 export const themeEnum = pgEnum("theme", ["system", "light", "dark"]);
 
+/** Optional summaries of older active-branch segments (MN-P05-003). */
+export const conversationSummaries = pgTable(
+  "conversation_summaries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    coversFromMessageId: uuid("covers_from_message_id").references(() => messages.id, {
+      onDelete: "set null",
+    }),
+    coversToMessageId: uuid("covers_to_message_id").references(() => messages.id, {
+      onDelete: "set null",
+    }),
+    content: text("content").notNull(),
+    tokenCountEstimated: integer("token_count_estimated"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("conversation_summaries_conversation_created_idx").on(
+      table.conversationId,
+      table.createdAt,
+    ),
+  ],
+);
+
 export const usageStatusEnum = pgEnum("usage_status", [
   "success",
   "cancelled",
@@ -268,6 +294,7 @@ export const userSettings = pgTable("user_settings", {
   theme: themeEnum("theme").notNull().default("system"),
   freeOnly: boolean("free_only").notNull().default(true),
   fallbackEnabled: boolean("fallback_enabled").notNull().default(false),
+  summarizationEnabled: boolean("summarization_enabled").notNull().default(false),
   fallbackConsentedAt: timestamp("fallback_consented_at", { withTimezone: true }),
   ...timestamps,
 });

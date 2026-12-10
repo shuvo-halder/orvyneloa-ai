@@ -643,10 +643,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P2
 - **Depends on:** MN-P05-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add optional summaries for older active-branch segments with explicit consent and attribution.
 - **Acceptance criteria:** Summary cannot replace history; bounded cost/free policy respected; disabled by default if reliable implementation unavailable; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Local extractive summarizer (`src/lib/ai/context/summarizer.ts`): disabled unless explicitly enabled, zero provider calls/cost, length-capped digest labeled as extractive. Schema: `conversation_summaries` table + `user_settings.summarization_enabled` (default false), migration `0005_summaries` generated (`drizzle-kit check` passes; live apply pending ADR-021). Repository enforces conversation ownership. Context builder accepts an optional summary only when it fits budget; orchestrator uses the latest stored summary only when the user enabled summarization, slicing covered messages for that request only — originals untouched. `POST /api/conversations/[id]/summaries` (auth/origin/rate-limited) refuses when disabled, summarizes all but the last 4 active-branch messages (or through a chosen message), and stores coverage ids + estimated tokens; settings page gained the opt-in toggle and the workspace a Summarize button. Tests (`tests/unit/summarizer.test.ts`, 5 tests): disabled-by-default, empty handling, digest content/estimate, length cap, builder fit/no-fit. Lint/typecheck exit 0.
 - **Related files:** `conversation_summaries`, context module, tests
 
 ## MN-P05-004 — Implement Message Branching API and UI

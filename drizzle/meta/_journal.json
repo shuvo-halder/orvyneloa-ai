@@ -36,6 +36,13 @@
       "when": 1796890963501,
       "tag": "0004_phase04_core",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796895411811,
+      "tag": "0005_summaries",
+      "breakpoints": true
     }
   ]
 }

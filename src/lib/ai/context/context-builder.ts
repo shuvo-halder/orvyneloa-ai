@@ -16,6 +16,12 @@ export class ContextTooLargeError extends Error {
 
 export interface BuildContextInput {
   systemPrompt?: string | null;
+  /**
+   * Optional extractive summary of an older segment already removed
+   * from `history` by the caller (MN-P05-003). Included only when it
+   * fits the remaining budget; originals stay stored regardless.
+   */
+  summary?: string | null;
   /** Chronological active-branch history (user/assistant only). */
   history: readonly ProviderMessage[];
   contextLimit: number;
@@ -53,6 +59,18 @@ export function buildContext(input: BuildContextInput): BuiltContext {
     }
     messages.push(systemMessage);
     used += cost;
+  }
+
+  if (input.summary?.trim()) {
+    const summaryMessage: ProviderMessage = {
+      role: "system",
+      content: `[Earlier conversation summary]\n${input.summary}`,
+    };
+    const cost = estimateMessagesTokens([summaryMessage]);
+    if (used + cost <= budget) {
+      messages.push(summaryMessage);
+      used += cost;
+    }
   }
 
   // Newest-first selection of a contiguous suffix within the remaining
