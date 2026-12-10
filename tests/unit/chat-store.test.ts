@@ -140,4 +140,35 @@ describe("mock store pure operations", () => {
     expect(stored?.title.length).toBeLessThanOrEqual(61);
     expect(message.content).toContain("opening question");
   });
+
+  it("survives a simulated reload (serialize → parse round-trip)", () => {
+    const seed = createSeedState(NOW);
+    const { state: created, conversation } = createMockConversation(seed, {}, NOW);
+    const { state: withUser } = appendMockMessage(created, conversation.id, {
+      parentId: null,
+      role: "user",
+      content: "Persist me across reloads",
+      status: "completed",
+      providerSlug: null,
+      modelKey: null,
+    });
+    const { state: withReply } = appendMockMessage(withUser, conversation.id, {
+      parentId:
+        withUser.conversations.find((c) => c.id === conversation.id)?.messages[0]?.id ?? null,
+      role: "assistant",
+      content: "Mock reply that must persist",
+      status: "completed",
+      providerSlug: "mock",
+      modelKey: "mock-fast",
+    });
+
+    // Simulate a browser reload: only the serialized string survives.
+    const reloaded = parseMockState(serializeMockState(withReply));
+    const restored = reloaded?.conversations.find((c) => c.id === conversation.id);
+
+    expect(restored?.messages).toHaveLength(2);
+    expect(restored?.messages[0]?.content).toBe("Persist me across reloads");
+    expect(restored?.messages[1]?.content).toBe("Mock reply that must persist");
+    expect(restored?.messages[1]?.parentId).toBe(restored?.messages[0]?.id);
+  });
 });

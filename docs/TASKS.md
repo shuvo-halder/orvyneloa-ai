@@ -492,10 +492,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-004, MN-P03-005, MN-P02-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Create a development-only deterministic mock path that persists a user and assistant message so the UI works before the full gateway.
 - **Acceptance criteria:** Clearly labeled mock data; no external provider; messages persist; temporary path is documented for replacement in Phase 04.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Phase 03 workspace runs entirely on the mock path (ADR-019): `useMockStore` (external-store over localStorage key `modelnest.mock.v1`, cross-tab `storage` sync) + deterministic seed conversations + `ChatWorkspace` send → chunked mock streaming (stop preserves partial content as `cancelled`). Mock labeling is visible in the sidebar footer, workspace banner, seed content, and this task record; no network/provider call is made. Persistence verified by pure round-trip tests including a simulated reload (serialize → parse restores both messages and parent linkage) in `tests/unit/chat-store.test.ts`; lint/typecheck exit 0 and 55 unit tests pass. Phase 04 must replace/harden this path with the server gateway + PostgreSQL (MN-P04-006) and remove the mock store from the chat route.
 - **Related files:** mock chat route/service, chat components, ADR-019
 
 ## MN-P03-008 — Chat Workspace E2E and Phase Gate
