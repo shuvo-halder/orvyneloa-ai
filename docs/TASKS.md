@@ -562,10 +562,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement eligibility for enabled, consented, capability-matched, context-fit, verified-free, non-stale models.
 - **Acceptance criteria:** Unknown/paid/stale/disabled/denied models ineligible; auto mode never selects paid; unit tests cover boundaries.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/router/eligibility.ts`: `evaluateEligibility` collects typed reason codes (provider/model disabled, consent required, missing capability, context too small, pricing unknown/paid/stale, not free-eligible) with a 30-day default pricing freshness window (ADR-004); `selectAutoModel` returns the first eligible candidate or null (never a paid model in free-only mode). Tests (`tests/unit/eligibility.test.ts`, 9 tests): shipped mocks eligible, unknown/paid rejected, stale rejected + fresh accepted at the boundary, nonzero-price rejection, consent/capability/context gates, disabled gates, paid allowed only with free-only off, auto-selection skipping paid and returning null when nothing is eligible. Lint/typecheck exit 0; targeted tests 9/9 pass.
 - **Related files:** `src/lib/ai/router/`, tests, `docs/PROVIDERS.md`
 
 ## MN-P04-006 — Implement SSE Chat Orchestrator and Message Lifecycle

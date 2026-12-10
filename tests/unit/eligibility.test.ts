@@ -1,0 +1,185 @@
+import { describe, expect, it } from "vitest";
+
+import type { ModelDefinition, ProviderDefinition } from "@/lib/ai/providers/types";
+import { evaluateEligibility, selectAutoModel } from "@/lib/ai/router/eligibility";
+import { MODELS, PROVIDERS, getProviderBySlug } from "@/lib/ai/router/registry";
+
+const NOW = new Date("2026-12-20T00:00:00.000Z");
+const mockProvider = getProviderBySlug("mock") as ProviderDefinition;
+const externalProvider: ProviderDefinition = {
+  slug: "openai-compatible",
+  displayName: "OpenAI-compatible (external)",
+  adapterKind: "openai_compatible",
+  isEnabled: true,
+  requiresConsent: true,
+};
+
+function model(overrides: Partial<ModelDefinition>): ModelDefinition {
+  return {
+    id: "test-model",
+    providerSlug: "mock",
+    modelKey: "test-model",
+    displayName: "Test",
+    contextWindow: 32000,
+    maxOutputTokens: 2048,
+    capabilities: ["streaming", "text"],
+    isEnabled: true,
+    freeEligible: true,
+    pricingStatus: "verified_free",
+    inputPricePerMillion: "0",
+    outputPricePerMillion: "0",
+    pricingVerifiedAt: "2026-12-10T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("evaluateEligibility (MN-P04-005)", () => {
+  it("accepts shipped mock models in free-only mode", () => {
+    for (const m of MODELS) {
+      expect(
+        evaluateEligibility(m, mockProvider, { freeOnly: true, consented: false, now: NOW })
+          .eligible,
+      ).toBe(true);
+    }
+  });
+
+  it("rejects unknown and paid pricing in free-only mode", () => {
+    const unknown = model({
+      pricingStatus: "unknown",
+      freeEligible: false,
+      inputPricePerMillion: null,
+      outputPricePerMillion: null,
+    });
+    expect(
+      evaluateEligibility(unknown, mockProvider, { freeOnly: true, consented: true, now: NOW })
+        .reasons,
+    ).toContain("pricing_unknown");
+
+    const paid = model({
+      pricingStatus: "verified_paid",
+      freeEligible: false,
+      inputPricePerMillion: "1",
+      outputPricePerMillion: "2",
+    });
+    expect(
+      evaluateEligibility(paid, mockProvider, { freeOnly: true, consented: true, now: NOW })
+        .reasons,
+    ).toContain("pricing_paid");
+  });
+
+  it("rejects stale pricing verification (30-day default boundary)", () => {
+    const stale = model({ pricingVerifiedAt: "2026-11-01T00:00:00.000Z" });
+    expect(
+      evaluateEligibility(stale, mockProvider, { freeOnly: true, consented: true, now: NOW })
+        .reasons,
+    ).toContain("pricing_stale");
+
+    const fresh = model({ pricingVerifiedAt: "2026-11-25T00:00:00.000Z" });
+    expect(
+      evaluateEligibility(fresh, mockProvider, { freeOnly: true, consented: true, now: NOW })
+        .eligible,
+    ).toBe(true);
+  });
+
+  it("rejects nonzero prices even when marked verified_free", () => {
+    const lying = model({ inputPricePerMillion: "0.5" });
+    expect(
+      evaluateEligibility(lying, mockProvider, { freeOnly: true, consented: true, now: NOW })
+        .reasons,
+    ).toContain("pricing_paid");
+  });
+
+  it("requires consent and capabilities and sufficient context", () => {
+    const m = model({ providerSlug: "openai-compatible" });
+    expect(
+      evaluateEligibility(m, externalProvider, { freeOnly: true, consented: false, now: NOW })
+        .reasons,
+    ).toContain("consent_required");
+    expect(
+      evaluateEligibility(m, externalProvider, { freeOnly: true, consented: true, now: NOW })
+        .eligible,
+    ).toBe(true);
+
+    expect(
+      evaluateEligibility(model({}), mockProvider, {
+        freeOnly: true,
+        consented: true,
+        now: NOW,
+        requiredCapabilities: ["vision"],
+      }).reasons,
+    ).toContain("missing_capability");
+
+    expect(
+      evaluateEligibility(model({}), mockProvider, {
+        freeOnly: true,
+        consented: true,
+        now: NOW,
+        requiredContextTokens: 999_999,
+      }).reasons,
+    ).toContain("context_too_small");
+  });
+
+  it("rejects disabled provider/model", () => {
+    expect(
+      evaluateEligibility(
+        model({}),
+        { ...mockProvider, isEnabled: false },
+        { freeOnly: true, consented: true, now: NOW },
+      ).reasons,
+    ).toContain("provider_disabled");
+    expect(
+      evaluateEligibility(model({ isEnabled: false }), mockProvider, {
+        freeOnly: true,
+        consented: true,
+        now: NOW,
+      }).reasons,
+    ).toContain("model_disabled");
+  });
+
+  it("allows paid models only when free-only is off", () => {
+    const paid = model({
+      pricingStatus: "verified_paid",
+      freeEligible: false,
+      inputPricePerMillion: "1",
+      outputPricePerMillion: "1",
+    });
+    expect(
+      evaluateEligibility(paid, mockProvider, { freeOnly: false, consented: true, now: NOW })
+        .eligible,
+    ).toBe(true);
+  });
+});
+
+describe("selectAutoModel", () => {
+  const providers = new Map(PROVIDERS.map((p) => [p.slug, p]));
+
+  it("never selects a paid model in free-only mode", () => {
+    const paid = model({
+      id: "paid-first",
+      pricingStatus: "verified_paid",
+      freeEligible: false,
+      inputPricePerMillion: "3",
+      outputPricePerMillion: "3",
+    });
+    const selected = selectAutoModel([paid, ...MODELS], {
+      providers,
+      freeOnly: true,
+      consented: false,
+      now: NOW,
+    });
+    expect(selected?.id).toBe("mock-fast");
+  });
+
+  it("returns null when nothing is eligible", () => {
+    const paid = model({
+      id: "paid-only",
+      pricingStatus: "verified_paid",
+      freeEligible: false,
+      inputPricePerMillion: "3",
+      outputPricePerMillion: "3",
+    });
+    expect(
+      selectAutoModel([paid], { providers, freeOnly: true, consented: true, now: NOW }),
+    ).toBeNull();
+  });
+});
