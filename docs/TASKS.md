@@ -529,10 +529,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement mock streaming, usage, delay, cancellation, and failure modes.
 - **Acceptance criteria:** Fully deterministic; no network; tests cover completion/error/cancel; mock data labeled.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/providers/mock.ts` (`MockProviderAdapter`, slug `mock`): deterministic reply from the last user message, fixed-size delta chunks with no timers/network/randomness, usage (synthetic reported counts via test hooks) then `finish/stop`; `mock.failAtChunk` injects a normalized error; aborted signal yields a single `cancelled` error. Tests (`tests/unit/mock-provider.test.ts`, 5 tests): determinism, delta reassembly, usage-before-finish, injected quota error without finish, pre-aborted cancellation, last-user-message selection. Lint/typecheck exit 0; targeted tests 5/5 pass. Delay injection intentionally omitted (no wall-clock dependence in tests).
 - **Related files:** `src/lib/ai/providers/mock/`, tests
 
 ## MN-P04-003 — Implement OpenAI-Compatible Adapter
