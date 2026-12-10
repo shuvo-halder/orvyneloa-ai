@@ -458,6 +458,26 @@ Branch `feat/phase-05-context-advanced` from `feat/phase-04-ai-gateway` @ `42a33
 | `pnpm test:e2e` | Gate | **3/3 passed** |
 | Live DB continuity (refresh/restart/model-change), authenticated branching/edit/export | MN-P05-001…008 | **NOT RUN** — requires database/session (ADR-021); tasks in REVIEW |
 
+## 17. Phase 06 Execution Evidence (2026-12-10, code-first per ADR-021)
+
+Branch `feat/phase-06-settings-usage` from `feat/phase-05-context-advanced` @ `d468073`; per-task commits `1d7b406`, `469cec7`, `45f3948`, `ced9f04`, `ae11138`, `ddc0bc7`, plus gate commits.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| Settings schema/defaults tests | MN-P06-001 | Pass (strict keys, bounds, free-only confirmation rule, fail-closed defaults) |
+| Provider validation tests | MN-P06-002 | Pass (metadata-only accepted; endpoint/credential fields rejected) |
+| Pricing badge + model schema tests | MN-P06-003 | Pass (verified/stale/unknown/paid; https-only source) |
+| Capabilities column migration `0006` | MN-P06-003 | Generated (default `'[]'::jsonb` only) + `drizzle-kit check` pass |
+| Data confirmation tests | MN-P06-006 | Pass (exact `DELETE` phrase only) |
+| `pnpm format:check` | Gate | Pass after LF normalization |
+| `pnpm lint` / `pnpm typecheck` | Gate | Exit 0 (fetch-effect lint resolved with justified disables; variable-shadowing bug in data export found by tsc and fixed) |
+| `pnpm test` | Gate | **135/135 passed** |
+| `pnpm test:integration` | Gate | 1 skipped (no DB) |
+| `pnpm build` | Gate | Passed; routes include settings (general/models/providers/usage/data) and data export/delete APIs |
+| `pnpm test:e2e` | Gate | **3/3 passed** |
+| Live settings persistence, consent toggles, export/delete execution | MN-P06-001…006 | **NOT RUN** — requires database/session (ADR-021); no deletion executed; tasks in REVIEW |
+
+
 
 
 

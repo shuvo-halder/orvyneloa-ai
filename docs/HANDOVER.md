@@ -1,12 +1,12 @@
 # ModelNest — Handover
 
-- **Last updated:** 2026-12-10 09:12 UTC
+- **Last updated:** 2026-12-10 11:10 UTC
 - **Version:** `0.1.0-alpha`
-- **Current phase:** Phase 05 — Context and Advanced Chat (code-first, ADR-021)
-- **Active task:** none — MN-P05-001…008 REVIEW, MN-P02-008/009 BLOCKED
-- **Last completed task:** `MN-P01-006` DONE; MN-P05-008 code-complete in REVIEW
-- **Git branch/worktree:** Feature branch `feat/phase-05-context-advanced` (owner merges later), per-task commits; `master` contains merged Phases 00-03 + Orvyneloa README (`7656e04`, pushed); `feat/phase-04-ai-gateway` pushed. Untracked `docs/gpt-plan.md` is not agent-created - do not touch it.
-- **Next task:** Phase 06 (`MN-P06-001`) on new branch `feat/phase-06-settings-usage`, or unblock DB verification when PostgreSQL/Docker is available.
+- **Current phase:** Phase 06 — Settings and Usage (code-first, ADR-021)
+- **Active task:** none — MN-P06-001…006 REVIEW, MN-P02-008/009 BLOCKED
+- **Last completed task:** `MN-P01-006` DONE; MN-P06-006 code-complete in REVIEW
+- **Git branch/worktree:** Feature branch `feat/phase-06-settings-usage` (owner merges later), per-task commits; `master` contains merged Phases 00-03 + Orvyneloa README (`7656e04`, pushed); phase-04/05 branches pushed. Untracked `docs/gpt-plan.md` is not agent-created - do not touch it.
+- **Next task:** Phase 07 (`MN-P07-001`) on new branch `feat/phase-07-production`, or unblock DB verification when PostgreSQL/Docker is available.
 
 ## 1. Project Summary
 
@@ -39,7 +39,8 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 - Phase 03 code-first (ADR-021, all REVIEW pending live DB/authenticated browser): responsive workspace shell + sidebar (grouping/search/management), composer/message list with states, safe Markdown/Shiki rendering, theme/shortcuts/a11y, and a localStorage mock persistence path (ADR-019) with simulated streaming. Unit tests 55/55 at that checkpoint, E2E 3/3, build passes.
 - Phase 04 code-first (ADR-021, all REVIEW pending live DB): provider adapter contract, deterministic mock provider, Vercel AI SDK OpenAI-compatible adapter (disabled/unconfigured), registry + fail-closed eligibility, context builder, streaming runner (idle timeout/cancel), SSE `/api/chat` orchestrator with lifecycle/idempotency/partial checkpoints/pre-stream-only fallback, model selector + consent/settings APIs + providers page, usage logging + `/api/usage`. Unit tests 94/94, E2E 3/3, build passes; integration skipped (no DB).
 - Phase 05 code-first (ADR-021, all REVIEW pending live DB/authenticated browser): hardened context budgeting (contiguous suffix + limit clamping), truncation notice + manual reset, opt-in local extractive summarization (migration 0005), branching API/UI (active leaf, sibling switcher), edit/regenerate flows (new branches, idempotent), Markdown/JSON export, retry policy + recovery-on-read. Unit tests 122/122, E2E 3/3, build passes; integration skipped (no DB).
-- Not implemented: full settings/usage pages (Phase 06), production deployment (Phase 07), release (Phase 08). No external provider is configured. Live DB migration, compose startup, integration, restart-persistence, and authenticated visual checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
+- Phase 06 code-first (ADR-021, all REVIEW pending live DB): full settings persistence/API/UI (general, providers+consent, models+pricing verification, prompt/limits, usage overview, data export/deletion). Unit tests 135/135, E2E 3/3, build passes; integration skipped (no DB).
+- Not implemented: production deployment (Phase 07), release (Phase 08). No external provider is configured. Live DB migration, compose startup, integration, restart-persistence, and authenticated visual checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
 
 ### Documentation Created
 
@@ -66,7 +67,7 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 
 ## 3. Current Phase and Gate
 
-Phase 00 is approved and complete. Phase 01 is complete except live DB/Docker verification. Phases 02–04 are code-complete in REVIEW:
+Phase 00 is approved and complete. Phase 01 is complete except live DB/Docker verification. Phases 02-06 are code-complete in REVIEW:
 
 - `MN-P00-001`…`MN-P00-018`: DONE (approval recorded 2026-12-09).
 - `MN-P01-001`…`MN-P01-006`: DONE. `MN-P01-007`, `MN-P01-008`: BLOCKED (Docker/PostgreSQL unavailable; ADR-021).
@@ -75,9 +76,9 @@ Phase 00 is approved and complete. Phase 01 is complete except live DB/Docker ve
 
 ## 4. Exact Remaining Work
 
-1. Phase 05 (`MN-P05-001` onward, branch `feat/phase-05-context-advanced`) may proceed code-first under ADR-021, hardening context/branching on the Phase 04 gateway.
+1. Phase 07 (`MN-P07-001` onward, branch `feat/phase-07-production`) may proceed code-first under ADR-021 for buildable artifacts; its live gates (Docker/Nginx/backup/restore) additionally need Docker/PostgreSQL.
 2. When a database is available (Docker/PostgreSQL 16+): `docker compose config` → `docker compose up` → `pnpm db:migrate` (0000–0004) → `pnpm admin:provision` → `pnpm test:integration` → restart-persistence + authenticated visual checks. Record results; move REVIEW tasks → DONE and unblock MN-P01-007/008, MN-P02-008/009 only with live evidence.
-3. Owner merges feature branches into `master` (Phases 02+03 already merged via PR #1/#2; Phase 04 branch pushed at phase completion).
+3. Owner merges feature branches into `master` (Phases 02+03 already merged via PR #1/#2; Phase 04/05 branches pushed at phase completion).
 
 Do not fabricate migration/compose/integration results. Do not touch the untracked `docs/gpt-plan.md`.
 
@@ -209,19 +210,19 @@ Current local environment is Windows 10. Target deployment is Linux VPS.
 
 ## 11. Current Task Status
 
-No task is IN_PROGRESS. MN-P02-001…007, MN-P03-001…008 and MN-P04-001…009 are REVIEW (code-complete, live DB verification pending). MN-P01-007/008 and MN-P02-008/009 are BLOCKED.
+No task is IN_PROGRESS. MN-P02-001…007, MN-P03-001…008 and MN-P04-001…009 are REVIEW (code-complete, live DB verification pending), including all of Phase 05 and Phase 06. MN-P01-007/008 and MN-P02-008/009 are BLOCKED.
 
 Acceptance criteria to unblock:
 
 1. Docker (or PostgreSQL 16+) available.
 2. `docker compose config` validates; stack starts; db healthy.
-3. `pnpm db:migrate` applies migrations 0000–0004 to a clean database.
+3. `pnpm db:migrate` applies migrations 0000-0006 to a clean database.
 4. `pnpm admin:provision` creates the administrator; `pnpm test:integration` and restart-persistence checks pass.
 5. Actual results recorded in TASKS/TESTING/SESSION_LOG.
 
 ## 12. Recommended Next Task
 
-**Phase 05 - Context and Advanced Chat (`MN-P05-001`: token estimation and context budgeting), code-first under ADR-021 on new branch `feat/phase-05-context-advanced`**, or unblock the DB verification tasks above when a database is available.
+**Phase 07 - Production Readiness (`MN-P07-001`: security review and fixes), code-first under ADR-021 on new branch `feat/phase-07-production`**, or unblock the DB verification tasks above when a database is available.
 
 Before writing Next.js code, read the relevant guide in the installed `node_modules/next/dist/docs/` (Next.js 16.5.1 breaking changes; `next dev` also maintains the agent-rules blocks in `AGENTS.md`).
 

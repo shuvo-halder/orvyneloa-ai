@@ -69,7 +69,7 @@ export const aiModels = pgTable(
     displayName: text("display_name").notNull(),
     contextWindow: integer("context_window").notNull(),
     maxOutputTokens: integer("max_output_tokens"),
-    capabilities: jsonb("capabilities").$type<Record<string, unknown>>().notNull().default({}),
+    capabilities: jsonb("capabilities").$type<string[]>().notNull().default([]),
     isEnabled: boolean("is_enabled").notNull().default(false),
     freeEligible: boolean("free_eligible").notNull().default(false),
     pricingStatus: pricingStatusEnum("pricing_status").notNull().default("unknown"),

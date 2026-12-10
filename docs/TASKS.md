@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 32 REVIEW, 20 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 38 REVIEW, 14 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -713,10 +713,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P05-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build general settings page/API for defaults, theme, free-only, fallback, and data controls.
 - **Acceptance criteria:** Settings persist; validation; free-only default; explicit confirmation for risky changes; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Settings repository (`src/lib/db/repositories/settings.ts`: lazy upsert, fail-closed defaults freeOnly=true/fallback=false/summarization=false) + strict Zod schema (`src/lib/validation/settings.ts`: bounded limits, strict unknown-key rejection, pure `validateSettingsPatch` requiring explicit confirmation to disable free-only) + expanded `GET/PATCH /api/settings` (FK-existence checks for default provider/model, origin + rate limiting). `/settings/general` page (default model select from the eligibility-aware catalog, theme select synced to ThemeProvider, free-only/fallback/summarization toggles with confirm-before-disable, save/error states) under a new settings nav layout. Tests (`tests/unit/settings.test.ts`, 6 tests): schema strictness/bounds, confirmation rule, fail-closed defaults, usage-window bounds. Lint/typecheck/build pass (`/settings/general` route present). Persistence against a live DB pending (ADR-021).
 - **Related files:** `src/app/settings/`, settings API, `user_settings`
 
 ## MN-P06-002 — Implement Provider Management and Consent UI
@@ -724,10 +724,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P06-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build provider status, verification, enable/disable, and consent management.
 - **Acceptance criteria:** External providers disabled by default; credentials never displayed; consent recorded/revoked; safe metadata edit.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `GET /api/providers` now reports per-provider enabled state (DB row wins over registry), notes, model count, and latest pricing-verification date, with consent correctly scoped to the current user (fixed a Phase 04 query that matched any user's consent). New `PATCH /api/providers/[id]` accepts strict metadata only (`isEnabled`, `displayName`, `notes` — endpoint/credential fields rejected by schema), seeds the catalog row from the registry when absent, and refuses to enable a consent-required provider without recorded consent (422). Providers page shows verification info and Enable/Disable + Grant/Revoke consent actions; no credential or endpoint is ever returned or editable. Tests (`tests/unit/providers-validation.test.ts`): metadata acceptance and endpoint/credential rejection. Lint/typecheck/build pass (provider PATCH route present). Live toggling against a DB pending (ADR-021).
 - **Related files:** provider settings UI/API, `provider_consents`
 
 ## MN-P06-003 — Implement Model Management and Verification Metadata UI
@@ -735,10 +735,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P06-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build model enable/disable, capability, context, and pricing verification display/edit rules.
 - **Acceptance criteria:** Unknown/stale not free; source/date required; no arbitrary endpoint; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `PATCH /api/models/[id]` (registry id or DB UUID; seeds catalog rows on first edit) with strict schema (no endpoint/credential fields, https-only source URL), merged-definition validation via registry invariants, and hard requirements when marking verified-free (zero prices + https source + verification timestamp, else 422). `GET /api/models` now exposes pricing fields. Pure `getPricingBadge` (verified-free/stale/unknown/paid) is unit-tested including the 30-day stale boundary. `/settings/models` page lists capabilities/context/pricing badges with source links, Enable/Disable, and a Mark-verified-free form (source required client- and server-side). Fixed the `ai_models.capabilities` TS type to `string[]` with migration `0006` (default `'[]'::jsonb` only). Lint/typecheck/build pass; pricing-badge/schema tests pass. Live catalog edits pending a DB (ADR-021).
 - **Related files:** model settings UI/API, `ai_models`
 
 ## MN-P06-004 — Implement System Prompt, Context, and Output Controls
@@ -746,10 +746,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P1
 - **Depends on:** MN-P06-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add bounded system prompt, context limit, output limit, and reset controls.
 - **Acceptance criteria:** Limits safe per model; unsupported parameters hidden; reset preserves history; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** General settings page gained a Prompt and limits section: system-prompt textarea (8000-char cap with counter, empty saves as null), context-token limit (256–1,000,000) and max-output (1–32,768) number inputs (empty = model default), Save limits, and a confirmed Reset that nulls all three user values without touching conversation history. Settings schema bounds are unit-tested (MN-P06-001) and the orchestrator clamps effective values to the selected model's hard limits via `resolveContextLimits` (MN-P05-001), reserving output + safety margin. Provider-specific parameters (e.g. temperature) are intentionally not exposed; the UI states this. Lint/typecheck/build pass. Live persistence pending a DB (ADR-021).
 - **Related files:** settings UI/API, context config, tests
 
 ## MN-P06-005 — Implement Usage Overview and Quota Error Handling
@@ -757,10 +757,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P04-009, MN-P06-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build usage overview with reported/estimated distinction, latency, errors, and provider quota evidence.
 - **Acceptance criteria:** No invented quotas; distinct labels; bounded date range; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `GET /api/usage` now parses a validated query (status/provider/limit), resolves a bounded window via `resolveUsageWindow` (default 30d, max 90d — unit-tested in MN-P06-001 suite), filters summary + recent queries in SQL, and returns window bounds. `/settings/usage` page offers 7/30/90-day range and status filters, a per-provider/model summary table with Reported vs Estimated columns always separate, failed counts, and recent rows showing status/error category/latency with quota shown only when `quotaMetadata` exists ("not reported" otherwise — nothing invented). Lint/typecheck/build pass (usage route present). Live rows pending a DB (ADR-021).
 - **Related files:** usage page/API, `usage_logs`, tests
 
 ## MN-P06-006 — Implement Privacy Export/Deletion and Settings Phase Gate
@@ -768,10 +768,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P06-001 through MN-P06-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add data export/deletion with explicit confirmation and run settings E2E/gate.
 - **Acceptance criteria:** Ownership; typed confirmation for deletion; usage metadata behavior matches ADR-017; tests; docs updated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `GET /api/data/export` returns one whitelisted JSON payload (account profile without password hashes/tokens, effective settings, all conversations with complete message trees via serializers that omit idempotency keys/search vectors/error messages, summaries, consents, last 500 usage rows) as a safe attachment. `POST /api/data/delete` requires a valid session, trusted origin, exact typed confirmation `DELETE` (Zod literal + pure helper), and a strict 3/hour deletion rate limit, then deletes the user row so FK cascades remove sessions/accounts/conversations/messages/settings/consents/summaries/usage (ADR-017 full-deletion semantics; catalog providers/models kept). `/settings/data` page provides the export download and typed-confirmation danger zone. Tests (`tests/unit/data-validation.test.ts`): exact-phrase rules and schema. Lint/typecheck/build pass. Actual export/delete against a database pending (ADR-021) — deliberately not exercised; no destructive operation was run.
 - **Related files:** data settings UI/API, tests, ADR-017
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 32 |
-| TODO | 20 |
+| REVIEW | 38 |
+| TODO | 14 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 32 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009 and MN-P05-001…008 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 20 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 38 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008 and MN-P06-001…006 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 20 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

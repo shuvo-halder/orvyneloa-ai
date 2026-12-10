@@ -1,8 +1,8 @@
 # ModelNest — Project Progress
 
 - **Current version:** `0.1.0-alpha`
-- **Current phase:** Phase 05 - Context and Advanced Chat (code-first, ADR-021)
-- **Last updated:** 2026-12-10 09:12 UTC
+- **Current phase:** Phase 06 - Settings and Usage (code-first, ADR-021)
+- **Last updated:** 2026-12-10 11:10 UTC
 - **Last verified Git commit:** Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence` @ `1a0cfa3`, pushed); per-task Phase 03 commits on that branch — see `git log`
 - **Current active task:** none — MN-P03-001…008 REVIEW, MN-P02-008/009 BLOCKED
 - **Last completed task:** `MN-P01-006` DONE; MN-P03-008 code-complete in REVIEW
@@ -53,21 +53,20 @@
 | Status | Count |
 |---|---:|
 | DONE | 24 |
-| REVIEW | 32 |
+| REVIEW | 38 |
 | IN_PROGRESS | 0 |
-| TODO | 20 |
+| TODO | 14 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 32 tasks in REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008). The 16 deferred tasks are outside the MVP and excluded from completion. Phases 02-05 are implemented and unit/build/E2E-verified without a database (122 unit tests, 3 E2E, build pass); live database and authenticated-browser behavior remain unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021).
+Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 38 tasks in REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008). The 16 deferred tasks are outside the MVP and excluded from completion. Phases 02-05 are implemented and unit/build/E2E-verified without a database (135 unit tests, 3 E2E, build pass); live database and authenticated-browser behavior remain unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021).
 
 ## Pending Features
 
-Phase 02-05 code are implemented in REVIEW (live DB verification pending). Remaining product work:
-- Phase 06 settings and usage.
+Phase 02-06 code are implemented in REVIEW (live DB verification pending). Remaining product work:
 - Phase 07 production readiness.
 - Phase 08 release.
 
@@ -86,7 +85,7 @@ Phase 01 foundation is implemented except live PostgreSQL/Docker verification.
 | Check | Result |
 |---|---|
 | Environment inspection | Executed; results recorded |
-| Application unit tests | Pass — 122/122 (`pnpm test`, Vitest) |
+| Application unit tests | Pass - 135/135 (`pnpm test`, Vitest) |
 | Application integration tests | Harness ready; 1 skipped without DB (`pnpm test:integration`) — live run pending |
 | Playwright E2E | Pass — 3/3 (unauthenticated `/` and `/c/[id]` → login; login render) |
 | Lint / typecheck / format | Pass — exit 0 each |
@@ -124,17 +123,17 @@ Detailed issues: `docs/KNOWN_ISSUES.md`.
 
 - Phase 00 documentation: complete and approved.
 - Phase 01 foundation: MN-P01-001…006 DONE; MN-P01-007/008 BLOCKED (environment).
-- Phase 02 (auth/persistence), Phase 03 (chat workspace), Phase 04 (AI gateway) and Phase 05 (context/advanced chat) code: implemented in REVIEW (live DB verification pending, ADR-021). Phases 06–08: not started.
-- Derived task completion: 24/80 active tasks DONE (30.0%), plus 32 in REVIEW.
+- Phase 02 (auth/persistence), Phase 03 (chat workspace), Phase 04 (AI gateway), Phase 05 (context/advanced chat) and Phase 06 (settings/usage) code: implemented in REVIEW (live DB verification pending, ADR-021). Phases 07–08: not started.
+- Derived task completion: 24/80 active tasks DONE (30.0%), plus 38 in REVIEW.
 - No completion percentage is claimed for unbuilt features.
 
 ## Next Recommended Task
 
-**Phase 06 - Settings and Usage (`MN-P06-001`)** proceeds code-first under ADR-021 on a new branch `feat/phase-06-settings-usage`, building on the Phase 05 gateway/context work. Whenever a database becomes available, also unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
+**Phase 07 - Production Readiness (`MN-P07-001`)** proceeds code-first under ADR-021 on a new branch `feat/phase-07-production`, building on Phases 00-06. Whenever a database becomes available, also unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
 
 1. `docker compose config`
 2. `docker compose up` (db healthy, app starts)
-3. `pnpm db:migrate` against the clean database (migrations 0000–0004)
+3. `pnpm db:migrate` against the clean database (migrations 0000-0006)
 4. `pnpm admin:provision`, then `pnpm test:integration`
 5. Record actual results; move REVIEW tasks → DONE only with live evidence.
 

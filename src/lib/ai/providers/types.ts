@@ -109,6 +109,8 @@ export interface ModelDefinition {
   pricingStatus: PricingStatus;
   inputPricePerMillion: string | null;
   outputPricePerMillion: string | null;
+  /** Official pricing page used for verification, when recorded. */
+  pricingSourceUrl?: string | null;
   /**
    * ISO timestamp of the last pricing verification.
    * Required for free eligibility; stale values fail closed (ADR-004).

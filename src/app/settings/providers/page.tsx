@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,6 +13,9 @@ interface ProviderItem {
   consented: boolean;
   consentedAt: string | null;
   seeded: boolean;
+  notes?: string | null;
+  modelCount?: number;
+  latestPricingVerifiedAt?: string | null;
 }
 
 interface SettingsState {
@@ -75,6 +78,33 @@ export default function ProviderSettingsPage() {
     }
   }
 
+  async function toggleProviderEnabled(provider: ProviderItem) {
+    setBusySlug(provider.slug);
+    setError(null);
+    try {
+      const response = await fetch(`/api/providers/${encodeURIComponent(provider.slug)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isEnabled: !provider.isEnabled }),
+      });
+      if (!response.ok) {
+        let message = "Could not update provider.";
+        try {
+          const data = (await response.json()) as { error?: { message?: string } };
+          if (data?.error?.message) message = data.error.message;
+        } catch {
+          // Generic fallback.
+        }
+        throw new Error(message);
+      }
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update provider.");
+    } finally {
+      setBusySlug(null);
+    }
+  }
+
   async function patchSettings(patch: Partial<SettingsState>) {
     if (!settings) return;
     const previous = settings;
@@ -119,7 +149,7 @@ export default function ProviderSettingsPage() {
           Providers
         </h2>
         {providers === null && !error ? (
-          <p className="text-sm text-muted-foreground">Loading providers…</p>
+          <p className="text-sm text-muted-foreground">Loading providersâ€¦</p>
         ) : null}
         {providers?.map((provider) => (
           <div
@@ -129,29 +159,45 @@ export default function ProviderSettingsPage() {
             <div>
               <p className="text-sm font-medium">{provider.displayName}</p>
               <p className="text-xs text-muted-foreground">
-                {provider.slug} · {provider.adapterKind} ·{" "}
-                {provider.isEnabled ? "enabled" : "disabled"}
+                {provider.slug} Â· {provider.adapterKind} Â·{" "}
+                {provider.isEnabled ? "enabled" : "disabled"} Â· {provider.modelCount ?? 0} model(s)
+                {provider.latestPricingVerifiedAt
+                  ? ` Â· pricing verified ${provider.latestPricingVerifiedAt.slice(0, 10)}`
+                  : " Â· pricing not verified"}
                 {provider.requiresConsent
                   ? provider.consented
-                    ? " · consent granted"
-                    : " · consent required"
-                  : " · no consent needed"}
+                    ? " Â· consent granted"
+                    : " Â· consent required"
+                  : " Â· no consent needed"}
               </p>
+              {provider.notes ? (
+                <p className="mt-1 text-xs text-muted-foreground">{provider.notes}</p>
+              ) : null}
             </div>
-            {provider.requiresConsent ? (
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
-                variant={provider.consented ? "outline" : "default"}
-                onClick={() => toggleConsent(provider)}
+                variant="outline"
+                onClick={() => void toggleProviderEnabled(provider)}
                 disabled={busySlug === provider.slug}
               >
-                {busySlug === provider.slug
-                  ? "Saving…"
-                  : provider.consented
-                    ? "Revoke consent"
-                    : "Grant consent"}
+                {provider.isEnabled ? "Disable" : "Enable"}
               </Button>
-            ) : null}
+              {provider.requiresConsent ? (
+                <Button
+                  type="button"
+                  variant={provider.consented ? "outline" : "default"}
+                  onClick={() => toggleConsent(provider)}
+                  disabled={busySlug === provider.slug}
+                >
+                  {busySlug === provider.slug
+                    ? "Savingâ€¦"
+                    : provider.consented
+                      ? "Revoke consent"
+                      : "Grant consent"}
+                </Button>
+              ) : null}
+            </div>
           </div>
         ))}
       </section>
@@ -193,8 +239,8 @@ export default function ProviderSettingsPage() {
           <span>
             <span className="font-medium">Summarize older context (off by default)</span>
             <span className="block text-xs text-muted-foreground">
-              Local extractive summaries only — no provider call and no cost. Original messages are
-              always preserved.
+              Local extractive summaries only â€” no provider call and no cost. Original messages
+              are always preserved.
             </span>
           </span>
         </label>

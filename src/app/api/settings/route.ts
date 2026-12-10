@@ -1,50 +1,29 @@
-import { z } from "zod";
+import { eq } from "drizzle-orm";
 
 import {
+  assertRequestOrigin,
+  enforceApiRateLimit,
   errorResponse,
   handleApiError,
   jsonResponse,
-  requireApiUser,
-  assertRequestOrigin,
   readJsonBody,
+  requireApiUser,
 } from "@/lib/api/http";
 import { getDb } from "@/lib/db/client";
-import { userSettings } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { getEffectiveSettings, upsertSettings } from "@/lib/db/repositories/settings";
+import { aiModels, aiProviders } from "@/lib/db/schema";
+import { updateSettingsSchema, validateSettingsPatch } from "@/lib/validation/settings";
 
 /**
- * Minimal settings endpoint (MN-P04-008 foundation; full settings
- * UI/API is MN-P06-001). Currently exposes freeOnly + fallbackEnabled.
+ * Settings API (MN-P06-001; expanded in MN-P06-004).
+ * GET returns effective settings (defaults when no row exists).
+ * PATCH validates shape + confirmation rules + FK existence.
  */
-
-const patchSchema = z
-  .object({
-    freeOnly: z.boolean().optional(),
-    fallbackEnabled: z.boolean().optional(),
-    summarizationEnabled: z.boolean().optional(),
-  })
-  .refine((value) => Object.keys(value).length > 0, { message: "At least one field is required." });
-
-async function loadSettings(userId: string) {
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(userSettings)
-    .where(eq(userSettings.userId, userId))
-    .limit(1);
-  return row ?? null;
-}
-
 export async function GET() {
   try {
     const user = await requireApiUser();
     if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
-    const row = await loadSettings(user.id);
-    return jsonResponse({
-      freeOnly: row?.freeOnly ?? true,
-      fallbackEnabled: row?.fallbackEnabled ?? false,
-      summarizationEnabled: row?.summarizationEnabled ?? false,
-    });
+    return jsonResponse(await getEffectiveSettings(getDb(), user.id));
   } catch (error) {
     return handleApiError(error);
   }
@@ -55,46 +34,40 @@ export async function PATCH(request: Request) {
     const user = await requireApiUser();
     if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
     assertRequestOrigin(request);
+    await enforceApiRateLimit(user.id);
 
-    const input = patchSchema.parse(await readJsonBody(request));
-    const db = getDb();
-
-    const values: {
-      userId: string;
-      freeOnly?: boolean;
-      fallbackEnabled?: boolean;
-      summarizationEnabled?: boolean;
-    } = {
-      userId: user.id,
-    };
-    if (input.freeOnly !== undefined) values.freeOnly = input.freeOnly;
-    if (input.fallbackEnabled !== undefined) values.fallbackEnabled = input.fallbackEnabled;
-    if (input.summarizationEnabled !== undefined) {
-      values.summarizationEnabled = input.summarizationEnabled;
+    const input = updateSettingsSchema.parse(await readJsonBody(request));
+    const confirmationError = validateSettingsPatch(input);
+    if (confirmationError) {
+      return errorResponse("VALIDATION_ERROR", confirmationError, 422);
     }
 
-    const [row] = await db
-      .insert(userSettings)
-      .values(values)
-      .onConflictDoUpdate({
-        target: userSettings.userId,
-        set: {
-          ...(input.freeOnly !== undefined ? { freeOnly: input.freeOnly } : {}),
-          ...(input.fallbackEnabled !== undefined
-            ? { fallbackEnabled: input.fallbackEnabled }
-            : {}),
-          ...(input.summarizationEnabled !== undefined
-            ? { summarizationEnabled: input.summarizationEnabled }
-            : {}),
-        },
-      })
-      .returning();
+    const db = getDb();
+    if (input.defaultProviderId) {
+      const [provider] = await db
+        .select({ id: aiProviders.id })
+        .from(aiProviders)
+        .where(eq(aiProviders.id, input.defaultProviderId))
+        .limit(1);
+      if (!provider) {
+        return errorResponse("VALIDATION_ERROR", "Default provider does not exist.", 422);
+      }
+    }
+    if (input.defaultModelId) {
+      const [model] = await db
+        .select({ id: aiModels.id })
+        .from(aiModels)
+        .where(eq(aiModels.id, input.defaultModelId))
+        .limit(1);
+      if (!model) {
+        return errorResponse("VALIDATION_ERROR", "Default model does not exist.", 422);
+      }
+    }
 
-    return jsonResponse({
-      freeOnly: row?.freeOnly ?? true,
-      fallbackEnabled: row?.fallbackEnabled ?? false,
-      summarizationEnabled: row?.summarizationEnabled ?? false,
-    });
+    const patch = { ...input };
+    delete patch.confirmFreeOnlyDisable;
+    const updated = await upsertSettings(db, user.id, patch);
+    return jsonResponse(updated);
   } catch (error) {
     return handleApiError(error);
   }
