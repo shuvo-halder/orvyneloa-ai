@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **17 DONE, 0 IN_PROGRESS, 1 REVIEW, 62 TODO, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 0 REVIEW, 54 TODO, 2 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -216,10 +216,10 @@ Rules:
 - **Phase:** 00
 - **Priority:** P0
 - **Depends on:** MN-P00-017
-- **Status:** REVIEW
+- **Status:** DONE
 - **Description:** Owner reviews the Phase 00 documentation and approves or requests revisions.
 - **Acceptance criteria:** Owner explicitly approves the documentation baseline; any requested revisions are completed and validated; Phase 01 is not started before approval.
-- **Verification evidence:** Pending owner review. No approval is assumed.
+- **Verification evidence:** Owner explicitly approved Phase 00 on 2026-12-09 and instructed Phase 01 to begin. Phase 01 implementation started only after that approval.
 - **Related files:** all Phase 00 documentation
 
 ---
@@ -231,10 +231,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P00-018
-- **Status:** TODO
+- **Status:** DONE
 - **Description:** Activate pinned pnpm through Corepack, scaffold Next.js App Router with TypeScript, and establish the base package scripts. Initialize Git only if separately authorized.
 - **Acceptance criteria:** `package.json`, lockfile, Next.js app, and pnpm version are pinned and recorded; app starts; Git state is honestly reported.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** pnpm 12.28.0 pinned via `packageManager` and lockfile (Corepack 0.34.2 cannot shim pnpm 12, so the verified pnpm.mjs entrypoint was used locally; fresh machines with current Corepack use the pinned field). Next.js 16.5.1 + React 19.3.1 installed. `pnpm build` passed (Next.js 16.5.1 Turbopack, TypeScript finished, 3 static pages). Production server smoke: HTTP 200 containing "ModelNest". Dev server became Ready; first request timed out during initial compile within the 20s test window, recorded honestly — production start then passed. Git already existed (`master`, commit `f018875`, clean) and was not modified or committed to.
 - **Related files:** `package.json`, `pnpm-lock.yaml`, `src/app/`, `AGENTS.md`
 
 ## MN-P01-002 — Configure Strict TypeScript, Lint, and Formatting
@@ -242,10 +242,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-001
-- **Status:** TODO
+- **Status:** DONE
 - **Description:** Enable strict TypeScript and configure ESLint/Prettier-compatible project formatting.
 - **Acceptance criteria:** Strict mode is active; no implicit any; lint and format commands exist and pass on scaffold.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `tsconfig.json` has `strict: true`. ESLint 10.16.0 flat config (`eslint.config.mjs`) uses `eslint-config-next/core-web-vitals` + `eslint-config-next/typescript` + `eslint-config-prettier/flat` per the installed Next.js 16 docs. TypeScript side-by-side per Next docs: `typescript` aliased to `@typescript/typescript6@6.0.2` (resolved 6.0.3) for ESLint, `@typescript/native` aliased to `typescript@7.0.2` so `tsc` reports 7.0.2. Prettier 3.10.2 with `.prettierrc.json`. Actual runs: `pnpm lint` exit 0, `pnpm typecheck` exit 0, `pnpm format:check` exit 0, `pnpm build` passed again after the alias change. Initial format failure (missing `tests/` glob) was fixed by scoping format scripts to existing paths; tests glob is added in MN-P01-005. pnpm reported 2 peer-dependency warnings for the TS7/ESLint combination, as anticipated by the Next docs; lint/typecheck/build still pass.
 - **Related files:** `tsconfig.json`, ESLint/format configuration, `package.json`
 
 ## MN-P01-003 — Configure Tailwind CSS, shadcn/ui, and Design Tokens
@@ -253,10 +253,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-001
-- **Status:** TODO
+- **Status:** DONE
 - **Description:** Install and configure Tailwind and shadcn/ui, then encode design tokens from `UI_UX.md`.
 - **Acceptance criteria:** Base styles compile; light/dark tokens exist; a minimal component renders; no brand copying.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Tailwind CSS 4.3.5 via PostCSS (`postcss.config.mjs`, `@import "tailwindcss"` per official Tailwind v4 docs). shadcn/ui configured manually per its `components.json` convention (`style: new-york`, `rsc: true`, lucide icons, `@/` aliases) with `cn()` util (`src/lib/utils.ts`) and a `Button` primitive (`src/components/ui/button.tsx`, Radix Slot + cva). Design tokens from `UI_UX.md` encoded in `src/app/globals.css` for `:root` (off-white `#f7f7f4`, indigo `#4f46e5`) and `.dark` (graphite `#0b0d10`, primary `#818cf8`), with `@custom-variant dark`, `@theme inline` mapping, visible focus ring, and reduced-motion handling. Home page renders the Button with token classes. Actual runs: `pnpm format`, `pnpm lint` exit 0, `pnpm typecheck` exit 0, `pnpm build` passed; compiled CSS in `.next/static/chunks` contains `--background`, `--primary`, `#f7f7f4`, `.bg-background`, and `.text-muted-foreground`.
 - **Related files:** Tailwind/shadcn config, `src/app/globals.css`, `src/components/ui/`
 
 ## MN-P01-004 — Configure Environment Validation
@@ -264,10 +264,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-001
-- **Status:** TODO
+- **Status:** DONE
 - **Description:** Validate required server environment variables with Zod and fail safely on insecure production settings.
 - **Acceptance criteria:** Missing/placeholder secrets fail in production; public variables contain no secrets; `.env.example` matches schema.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Added `src/lib/validation/env.ts` (Zod 4.6.7) with `parseServerEnv` (pure, testable) and cached `getServerEnv` (server-only; no `NEXT_PUBLIC_` variables). Production rules: `BETTER_AUTH_SECRET` required ≥32 chars, `DATABASE_URL` required and postgres-scheme, secure cookie required, https `BETTER_AUTH_URL`, and any value containing a placeholder marker (`replace-with`, `example.com`, `changeme`, `placeholder`) rejected. External provider enabled without https base URL/key/allowlist fails. Defaults preserve fail-closed policy (`FREE_ONLY_DEFAULT=true`, external disabled, fallback disabled, mock enabled). Error messages include only paths/messages, never raw values. Executed fixture checks via Node type-stripping: development defaults PASS, valid production PASS, missing-secret/placeholder/insecure-cookie/incomplete-provider/bad-DB-URL correctly threw, external-disabled/free-only defaults PASS (8/8). Also `pnpm lint`, `pnpm typecheck`, `pnpm format:check` exit 0. Schema variable names were aligned with every key in `.env.example` (including `APP_NAME`).
 - **Related files:** `src/lib/validation/env.ts`, `.env.example`
 
 ## MN-P01-005 — Configure Vitest Unit Testing
@@ -275,10 +275,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-001, MN-P01-002
-- **Status:** TODO
+- **Status:** DONE
 - **Description:** Add Vitest configuration and at least one meaningful smoke test.
 - **Acceptance criteria:** `pnpm test` runs; test results are real; no network required.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Vitest 5.1.2 installed; `vitest.config.mts` (node environment, `@` alias to `src`, includes `tests/unit/**`). Meaningful tests added: `tests/unit/env.test.ts` (7 tests covering safe defaults, valid production, missing/placeholder secret, insecure cookie, incomplete external provider, non-postgres URL, and no secret leakage in errors) and `tests/unit/utils.test.ts` (2 tests for `cn`). Actual run: `pnpm test` → Test Files 2 passed, Tests 9 passed, no network. `pnpm lint` and `pnpm typecheck` also exit 0 after fixing an initial unused-variable warning. Format scripts were extended to include `tests/**`, fulfilling the deferred glob from MN-P01-002.
 - **Related files:** Vitest config, `tests/unit/`, `package.json`
 
 ## MN-P01-006 — Configure Playwright End-to-End Harness
@@ -286,10 +286,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-001, MN-P01-005
-- **Status:** TODO
+- **Status:** DONE
 - **Description:** Configure Playwright with a reproducible base URL and test environment.
 - **Acceptance criteria:** Harness installs/runs a smoke test; failures are not suppressed; CI/browser setup documented.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `@playwright/test` 1.65.2 installed; Chromium browser downloaded via `pnpm exec playwright install chromium` (also exposed as `pnpm test:e2e:install`). `playwright.config.ts` uses base URL `http://localhost:3100`, a `webServer` running `pnpm dev --port 3100`, CI-strict settings (`forbidOnly`, retries, github reporter), and a single Desktop Chrome/Chromium project for the foundation stage. Smoke test `tests/e2e/home.spec.ts` asserts the ModelNest heading, tagline, and disabled New-chat button. Actual run: `pnpm test:e2e` → 1 passed (slow, ~2.4m wall clock due to first dev-compile; test itself 19.6s). Unit tests (9), lint, and typecheck also pass. Failures are not suppressed in configuration.
 - **Related files:** Playwright config, `tests/e2e/`, `package.json`
 
 ## MN-P01-007 — Configure PostgreSQL, Drizzle, and Initial Migrations
@@ -297,10 +297,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-001, MN-P01-004
-- **Status:** TODO
+- **Status:** BLOCKED
 - **Description:** Establish PostgreSQL connection, Drizzle configuration, migration workflow, and initial schema baseline.
 - **Acceptance criteria:** Clean database receives migrations; no production `push`; connection works in the verified environment.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Implemented: `drizzle-orm` 0.45.4 + `pg` 8.23.1 + `drizzle-kit` 0.31.11; `drizzle.config.ts`; lazy server-side pool/client with a non-throwing readiness probe (`src/lib/db/client.ts`, unreachable-DB unit tests pass); auth-independent foundation schema (`ai_providers`, `ai_models`, `rate_limits`) in `src/lib/db/schema.ts`; migration `drizzle/0000_foundation.sql` generated successfully and `drizzle-kit check` reports "Everything's fine"; scripts `db:generate`/`db:migrate`/`db:check` added. pnpm 12 required approving esbuild build scripts (`allowBuilds` in `pnpm-workspace.yaml`). NOT verified: applying migrations to a clean database and a live connection — Docker and `psql` are unavailable locally (KI-002/KI-003), and a temporary embedded-PostgreSQL verification attempt outside the repository was interrupted by the owner, after which the owner explicitly chose to skip live DB verification. To unblock: install Docker (or PostgreSQL 16+), run `pnpm db:migrate` against a clean database, and record the result.
 - **Related files:** `src/lib/db/`, `drizzle.config.*`, `drizzle/`, `package.json`
 
 ## MN-P01-008 — Docker Development Compose and Foundation Gate
@@ -308,10 +308,10 @@ Rules:
 - **Phase:** 01
 - **Priority:** P0
 - **Depends on:** MN-P01-002 through MN-P01-007
-- **Status:** TODO
+- **Status:** BLOCKED
 - **Description:** Create development Docker Compose for app/PostgreSQL, add `.gitignore`/`.dockerignore`, and run foundation checks.
 - **Acceptance criteria:** `docker compose config` validates; app/database start where Docker exists; all foundation checks are recorded; unavailable checks are stated honestly.
-- **Verification evidence:** None — not executed. Local Docker is currently unavailable.
+- **Verification evidence:** Implemented: development `docker-compose.yml` (`modelnest-db` PostgreSQL 16-alpine with named volume, healthcheck, localhost-only `127.0.0.1:5433` port, private network; `modelnest-app` Node 24-alpine dev server), `.dockerignore`, and `.gitignore` completed (including `*.tsbuildinfo`/`next-env.d.ts`). Production Dockerfile remains MN-P07-004 by design. NOT verified: `docker compose config` and container startup — Docker/Compose are not installed in this environment (`docker --version` → command not found, KI-002). Foundation checks that could run locally all pass: lint 0, typecheck 0, unit tests 11/11, format check 0, build previously passed, `drizzle-kit check` 0. To unblock: install Docker, run `docker compose config` and `docker compose up`, and record the result.
 - **Related files:** `docker-compose.yml`, `Dockerfile`, `.dockerignore`, `.gitignore`
 
 ---
@@ -1124,14 +1124,14 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 
 | Status | Count |
 |---|---:|
-| DONE | 17 |
+| DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 1 |
-| TODO | 62 |
-| BLOCKED | 0 |
+| REVIEW | 0 |
+| TODO | 54 |
+| BLOCKED | 2 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 17 DONE, 1 REVIEW, 62 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 2 BLOCKED (MN-P01-007, MN-P01-008 — Docker/PostgreSQL unavailable for live verification), 54 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

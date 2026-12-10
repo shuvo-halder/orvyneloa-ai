@@ -1,0 +1,72 @@
+# ModelNest — development stack (MN-P01-008)
+#
+# This file is the DEVELOPMENT compose file. The production stack
+# (multi-stage Dockerfile, Nginx, hardening) is Phase 07 (MN-P07-004/005).
+#
+# Local usage (requires Docker Engine + Compose):
+#   docker compose up --build
+#   # app:      http://localhost:3000
+#   # postgres: 127.0.0.1:5433 (localhost only, never public)
+#
+# NOTE: this file has not yet been validated with `docker compose config`
+# because Docker is unavailable in the current environment (KI-002).
+
+name: modelnest-dev
+
+services:
+  modelnest-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-modelnest}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-modelnest_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-modelnest}
+    ports:
+      # Localhost-only for local tooling; must never be published publicly
+      # in production (production uses a private network with no port).
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - modelnest-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-modelnest} -d $${POSTGRES_DB:-modelnest}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - modelnest-internal
+
+  modelnest-app:
+    image: node:24-alpine
+    working_dir: /app
+    command: >
+      sh -c "corepack enable
+      && corepack prepare pnpm@12.28.0 --activate
+      && pnpm install --frozen-lockfile
+      && pnpm dev --hostname 0.0.0.0 --port 3000"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-modelnest}:${POSTGRES_PASSWORD:-modelnest_dev_password}@modelnest-db:5432/${POSTGRES_DB:-modelnest}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      APP_URL: http://localhost:3000
+      BETTER_AUTH_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    volumes:
+      # Development bind mount with anonymous volumes for dependencies.
+      - ./:/app
+      - /app/node_modules
+    depends_on:
+      modelnest-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - modelnest-internal
+
+volumes:
+  modelnest-db-data:
+    name: modelnest-db-data
+
+networks:
+  modelnest-internal:
+    name: modelnest-internal
+    driver: bridge

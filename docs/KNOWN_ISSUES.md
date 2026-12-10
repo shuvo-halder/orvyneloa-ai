@@ -10,7 +10,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-001 — pnpm Is Not Activated Locally
 
 - **Severity:** Medium
-- **Status:** OPEN
+- **Status:** OPEN (workaround verified) — global `corepack enable` fails with EPERM in this environment and stock Corepack 0.34.2 cannot shim pnpm 12; pnpm 12.28.0 was executed via its direct `pnpm.mjs` entrypoint. The pinned `packageManager` field remains authoritative for fresh machines with a current Corepack.
 - **Related task:** MN-P01-001
 - **Description:** The local environment has Node.js and Corepack, but the `pnpm` command is unavailable.
 - **Reproduction:**
@@ -154,7 +154,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-011 — Repository Is Not Under Version Control
 
 - **Severity:** Medium
-- **Status:** OPEN
+- **Status:** FIXED (2026-12-10) — repository now exists on branch `master` at commit `f018875`; Phase 01 changes remain uncommitted pending authorization.
 - **Related task:** MN-P01-001, ADR-018
 - **Description:** The workspace is not a Git repository.
 - **Reproduction:** Run `git status`.

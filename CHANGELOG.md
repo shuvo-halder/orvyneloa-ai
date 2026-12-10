@@ -44,4 +44,15 @@ All notable changes to ModelNest are documented here. The format follows a human
 
 ## [Unreleased]
 
-- Phase 01 — Project Foundation, pending Phase 00 approval.
+### Added
+
+- Phase 01 foundation scaffold: Next.js 16.5.1 App Router application, strict TypeScript, ESLint/Prettier, Tailwind CSS 4.3.5 with shadcn/ui conventions and design tokens, Zod server environment validation, Vitest unit harness (11 tests), Playwright Chromium harness (1 smoke test), Drizzle ORM/Kit configuration with foundation schema and generated migration, and a development Docker Compose file. Live database migration and Docker validation remain blocked (MN-P01-007/008) because Docker/PostgreSQL are unavailable in the current environment.
+
+### Changed
+
+- Phase 00 documentation approved by the owner (MN-P00-018 DONE).
+
+### Known Limitations
+
+- MN-P01-007/008 blocked: no clean-database migration or `docker compose config` verification yet.
+

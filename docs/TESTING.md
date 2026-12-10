@@ -357,3 +357,33 @@ Phase 07/08 cannot be marked complete until:
 - Production-like HTTPS/SSE test succeeds.
 - Known failures are documented and accepted or fixed.
 - Test evidence is present in this file and `PROGRESS.md`.
+
+## 12. Phase 01 Execution Evidence (2026-12-09 → 2026-12-10)
+
+Environment: Windows 10 (10.0.19045), Node v24.11.1, pnpm 12.28.0 (via direct `pnpm.mjs`; global Corepack enable fails EPERM, stock Corepack 0.34.2 cannot shim pnpm 12). Docker/Compose and `psql` unavailable throughout.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| `pnpm add next@16.5.1 react@19.3.1 react-dom@19.3.1`, types + TS 7.0.2 | MN-P01-001 | Installed; lockfile written |
+| `pnpm build` | MN-P01-001/002/003 | Passed (Next.js 16.5.1 Turbopack; 3 static pages) |
+| Production server smoke (`pnpm start --port 3100`) | MN-P01-001 | HTTP 200, content contains "ModelNest" |
+| Dev server first-request probe | MN-P01-001 | Server Ready in 8.8s; first request timed out at 20s during initial compile (honest partial result) |
+| `pnpm lint` | MN-P01-002/003/004/005/006/007 | Exit 0 (flat config: core-web-vitals + typescript + prettier) |
+| `pnpm typecheck` (`tsc --noEmit`, TS 7.0.2) | MN-P01-002+ | Exit 0 |
+| `pnpm format:check` | MN-P01-002+ | Exit 0 |
+| Env fixture checks (Node type-stripping, 8 cases) | MN-P01-004 | 8/8 expected pass/throw outcomes |
+| `pnpm test` (Vitest 5.1.2) | MN-P01-005/007 | 11/11 tests passed (env 7, utils 2, db-client 2) |
+| `pnpm exec playwright install chromium` + `pnpm test:e2e` | MN-P01-006 | Chromium downloaded; 1/1 passed (slow first dev compile) |
+| `pnpm exec drizzle-kit generate --name foundation` | MN-P01-007 | Generated `drizzle/0000_foundation.sql` (3 tables) |
+| `pnpm exec drizzle-kit check` | MN-P01-007 | "Everything's fine", exit 0 |
+| `pnpm db:migrate` on clean DB | MN-P01-007 | **NOT RUN — BLOCKED** (no Docker/PostgreSQL; embedded-PG attempt in Temp interrupted by owner, then owner chose to skip) |
+| `docker compose config` | MN-P01-008 | **NOT RUN — BLOCKED** (Docker unavailable) |
+| Integration tests / deployment | — | Not run (Phase 02+/07) |
+
+Known tooling notes:
+
+- pnpm 12 ignores build scripts by default; `pnpm approve-builds --all` recorded `allowBuilds: esbuild` in `pnpm-workspace.yaml`.
+- TypeScript side-by-side per Next.js 16 docs: `typescript` aliased to `@typescript/typescript6@6.0.2` for ESLint; `@typescript/native` aliased to `typescript@7.0.2` so `tsc` is 7.0.2. pnpm reports 2 peer-dependency warnings for this combination; lint/typecheck/build pass.
+- `next dev` automatically appended agent-rules blocks to `AGENTS.md`; retained intentionally.
+- Untracked `docs/gpt-plan.md` in the working tree was not created by this agent and was preserved untouched.
+

@@ -4,7 +4,7 @@
 
 ModelNest is a self-hosted, single-user, multi-model AI chat application. It provides a clean ChatGPT-style workspace backed by your own PostgreSQL database while using authorized external cloud AI APIs for inference.
 
-> Current status: **Phase 00 — Planning and Documentation**. The documentation set exists, but no application code has been implemented yet. Commands in this README that reference package scripts are planned for Phase 01 and are not currently available.
+> Current status: **Phase 01 — Project Foundation (in progress)**. The Next.js foundation scaffold exists (app build, lint/typecheck, unit + E2E harnesses pass). Live PostgreSQL/Docker verification for `MN-P01-007`/`MN-P01-008` is blocked because Docker/PostgreSQL are not available in the current environment; see `docs/PROGRESS.md` and `docs/KNOWN_ISSUES.md`. Product features (auth, chat, providers) are not implemented yet.
 
 ## Why ModelNest
 

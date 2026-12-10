@@ -1,12 +1,12 @@
 # ModelNest — Handover
 
-- **Last updated:** 2026-12-09 12:07 UTC
+- **Last updated:** 2026-12-10 05:58 UTC
 - **Version:** `0.1.0-alpha`
-- **Current phase:** Phase 00 — Planning and Documentation
-- **Active task:** `MN-P00-018` — Phase 00 Review and Approval Gate (`REVIEW`)
-- **Last completed task:** `MN-P00-017` — Cross-Document Consistency Review
-- **Git branch/worktree:** Not a Git repository. No branch, commit, or worktree exists.
-- **Next task:** `MN-P00-018` review only. Do not start Phase 01 until approval.
+- **Current phase:** Phase 01 — Project Foundation
+- **Active task:** none — unblock MN-P01-007/008 (Docker/PostgreSQL), then Phase 02
+- **Last completed task:** `MN-P01-006` — Playwright End-to-End Harness
+- **Git branch/worktree:** Branch `master`, last verified commit `f018875`; working tree has uncommitted Phase 01 changes (plus an untracked `docs/gpt-plan.md` not created by this agent — do not touch it).
+- **Next task:** Unblock `MN-P01-007`/`MN-P01-008` by providing Docker/PostgreSQL and running migration + compose verification.
 
 ## 1. Project Summary
 
@@ -27,11 +27,15 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 
 ### Implemented
 
-- Phase 00 documentation set only.
-- No application source code.
-- No package manifest or lockfile.
-- No database schema or migrations.
-- No tests, build, containers, or deployment.
+- Phase 00 documentation set (approved 2026-12-09).
+- Phase 01 foundation scaffold (no product features):
+  - Next.js 16.5.1 + React 19.3.1 App Router in `src/app/`; pinned pnpm 12.28.0 (`packageManager` + `pnpm-lock.yaml`); `pnpm build` passes; production smoke HTTP 200.
+  - Strict TypeScript; ESLint flat config; Prettier; Tailwind CSS 4.3.5 + shadcn/ui conventions + design tokens; minimal `Button` primitive rendered on the home page.
+  - Zod server env validation in `src/lib/validation/env.ts`.
+  - Vitest: 11 unit tests pass. Playwright Chromium: 1 smoke E2E passes.
+  - Drizzle ORM/Kit config, lazy pg client, foundation schema (`ai_providers`, `ai_models`, `rate_limits`), generated migration `drizzle/0000_foundation.sql`; `drizzle-kit check` passes.
+  - Development `docker-compose.yml` + `.dockerignore` (unvalidated: Docker unavailable).
+- Not implemented: authentication, conversations/messages, chat UI, AI gateway, settings, deployment (Phases 02–08). Live DB migration and compose startup are NOT verified (MN-P01-007/008 BLOCKED).
 
 ### Documentation Created
 
@@ -58,23 +62,22 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 
 ## 3. Current Phase and Gate
 
-Phase 00 is complete except owner review/approval.
+Phase 00 is approved and complete. Phase 01 is partially complete:
 
-- `MN-P00-001` through `MN-P00-017`: documentation/validation work.
-- `MN-P00-018`: `REVIEW`.
-- Phase 01: not started.
-- No Phase 00 approval is assumed.
+- `MN-P00-001`…`MN-P00-018`: DONE (approval recorded 2026-12-09).
+- `MN-P01-001`…`MN-P01-006`: DONE.
+- `MN-P01-007`, `MN-P01-008`: BLOCKED (Docker/PostgreSQL unavailable; owner chose to skip the temporary embedded-PostgreSQL workaround).
 
 ## 4. Exact Remaining Work
 
-1. Owner reviews the entire Phase 00 documentation set.
-2. Owner requests revisions if needed.
-3. Revise documentation and re-run consistency validation if changes are made.
-4. Explicitly approve Phase 00 (`MN-P00-018`).
-5. Optionally authorize Git initialization and commit.
-6. Begin `MN-P01-001` only after approval.
+1. Provide Docker Engine/Desktop (or PostgreSQL 16+) in the development environment.
+2. Run `docker compose config` and `docker compose up`; verify db health + app start.
+3. Run `pnpm db:migrate` against the clean database; verify tables exist.
+4. Record actual results; mark MN-P01-007/008 DONE with evidence.
+5. Optionally authorize a Git commit for Phase 01.
+6. Begin `MN-P02-001` (Better Auth generated schema) only after the Phase 01 gate is satisfied or explicitly waived by the owner.
 
-Do not implement application features before approval.
+Do not fabricate migration/compose results. Do not touch the untracked `docs/gpt-plan.md`.
 
 ## 5. Relevant Files
 
@@ -144,24 +147,31 @@ Environment checks:
 - `psql`: command not found.
 - OS: Windows NT `10.0.19045`.
 
-Documentation checks:
+Documentation checks (Phase 00):
 
 - Required files created: 20/20 present, 0 empty.
 - Relative Markdown links: 19 files scanned, 0 broken links.
-- Task inventory: 96 tracked tasks total (80 active + 16 deferred); active state 17 DONE, 1 REVIEW, 62 TODO.
-- No application tests/build/migrations/deployment run.
+- Task inventory: 96 tracked tasks total (80 active + 16 deferred).
 - No fabricated success claims.
+
+Phase 01 checks (2026-12-09/10 session):
+
+- `pnpm build` — passed (Next.js 16.5.1); production smoke HTTP 200 with ModelNest content.
+- `pnpm lint` / `pnpm typecheck` / `pnpm format:check` — exit 0.
+- `pnpm test` — 11/11 unit tests passed.
+- `pnpm test:e2e` — 1/1 Chromium smoke passed.
+- `drizzle-kit generate` + `drizzle-kit check` — passed; migration file generated.
+- `docker compose config`, live `pnpm db:migrate`, deployment — NOT run (Docker/PostgreSQL unavailable; owner chose to skip the embedded-PostgreSQL workaround).
 
 ## 8. Known Errors and Blockers
 
-- Phase 00 approval pending (`MN-P00-018`).
-- pnpm not activated.
-- Docker/Compose not installed.
-- `psql` not installed.
-- Workspace is not a Git repository; no commit history.
+- MN-P01-007/008 BLOCKED: Docker/Compose and `psql` unavailable; live migration/compose unverified (KI-002/KI-003).
+- Global `corepack enable` fails EPERM here; pnpm 12.28.0 runs via its `pnpm.mjs` entrypoint locally. Stock Corepack 0.34.2 cannot shim pnpm 12 — use current Corepack on fresh machines (KI-001 updated).
+- TypeScript side-by-side: `tsc` is TS 7.0.2 (`@typescript/native`), ESLint uses aliased TS 6; pnpm reports 2 peer warnings (expected per Next 16 docs) while lint/typecheck/build pass.
+- Phase 01 changes uncommitted; no commit/push authorized yet.
 - No external provider verified; external providers disabled.
 - Free-only application filtering cannot guarantee zero provider charges.
-- No application exists, so application tests/build are unavailable.
+- Untracked `docs/gpt-plan.md` exists in the working tree and was not created by the Phase 01 agent — preserve it.
 
 See `docs/KNOWN_ISSUES.md` for severity, reproduction, and proposed fixes.
 
@@ -178,43 +188,32 @@ Current local environment is Windows 10. Target deployment is Linux VPS.
 
 ## 10. Git and Worktree Status
 
-- Git initialized: **No**.
-- Branch: **None**.
-- Commit: **None**.
-- Worktree: not applicable.
-- Authorized first commit: **Not created**.
-- Do not run `git init`, commit, push, force push, or reset without owner authorization.
+- Git initialized: **Yes** (by owner; branch `master`, remote `origin`).
+- Last verified commit: `f018875` (`feat: project stracture`).
+- Worktree: Phase 01 changes uncommitted (modified `AGENTS.md`, `docs/TASKS.md`, etc.; many new scaffold files). Untracked `docs/gpt-plan.md` is not agent-created — preserve it.
+- Do not commit, push, force push, or reset without owner authorization. Suggested commit message for Phase 01 foundation: `feat: phase 01 foundation scaffold (MN-P01)` — only when authorized.
 
 ## 11. Current Task Status
 
-`MN-P00-018` is `REVIEW`.
+No task is IN_PROGRESS. MN-P01-007 and MN-P01-008 are BLOCKED.
 
-Acceptance criteria:
+Acceptance criteria to unblock:
 
-1. Owner reviews the Phase 00 documentation.
-2. Any requested revisions are completed and validated.
-3. Owner explicitly approves Phase 00.
-4. Phase 01 is not started before approval.
+1. Docker (or PostgreSQL 16+) available.
+2. `docker compose config` validates; stack starts; db healthy.
+3. `pnpm db:migrate` applies `drizzle/0000_foundation.sql` to a clean database.
+4. Actual results recorded in TASKS/TESTING/SESSION_LOG.
 
 ## 12. Recommended Next Task
 
-**Review and approve Phase 00.**
+**Unblock MN-P01-007/008, then `MN-P02-001` — Integrate Better Auth Schema and Migration.**
 
-If approved, the next implementation task is:
+MN-P02-001 acceptance criteria:
 
-**`MN-P01-001` — Scaffold Next.js Application with Pinned pnpm**
+- Configure pinned Better Auth and commit its official generated Drizzle schema/migration.
+- User ID/FK types documented; migration applies to a clean database; no guessed auth DDL (ADR-007).
 
-Its acceptance criteria:
-
-- Activate pinned pnpm via Corepack.
-- Scaffold Next.js App Router with strict TypeScript.
-- Create `package.json` and lockfile.
-- Establish base package scripts.
-- Start the application.
-- Initialize Git only if separately authorized.
-- Record actual command results.
-
-Before starting it, read `docs/PLAN.md` Phase 01 and relevant decisions.
+Before starting Phase 02, read the installed Next.js 16 docs in `node_modules/next/dist/docs/` for any framework APIs used.
 
 ## 13. Handover Checklist
 
@@ -228,8 +227,10 @@ Before starting it, read `docs/PLAN.md` Phase 01 and relevant decisions.
 - [x] Environment requirements documented without secrets.
 - [x] Git status recorded.
 - [x] Next task and acceptance criteria documented.
-- [ ] Phase 00 owner approval.
-- [ ] Next agent confirms working tree before changes.
+- [x] Phase 00 owner approval.
+- [x] Next agent confirms working tree before changes.
+- [ ] Docker/PostgreSQL verification (MN-P01-007/008).
+- [ ] Phase 01 Git commit (requires authorization).
 
 ## 14. Continuation Rule
 

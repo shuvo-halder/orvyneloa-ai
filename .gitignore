@@ -1,0 +1,45 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# next.js
+.next/
+out/
+
+# production
+dist/
+
+# env / secrets
+.env
+.env.local
+.env.*.local
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# test artifacts
+coverage/
+playwright-report/
+test-results/
+
+# local databases / backups
+*.db
+backups/
+
+# editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# typescript generated files
+*.tsbuildinfo
+next-env.d.ts
+
+# local corepack cache (should not be committed)
+.corepack-home/
+.corepack-bin/
