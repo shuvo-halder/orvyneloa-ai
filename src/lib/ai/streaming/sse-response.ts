@@ -1,0 +1,93 @@
+import { ResourceNotFoundError } from "@/lib/auth/guards";
+import type { Db } from "@/lib/db/client";
+import { executeChatTurn, type ChatStreamEvent, type ChatTurnInput } from "./orchestrator";
+
+/**
+ * Shared SSE response builder for chat turns (MN-P04-006/007,
+ * reused by edit/regenerate in MN-P05-005). Ownership preflight
+ * failures surface as JSON errors before the stream starts; once
+ * streaming begins, terminal state travels as SSE events.
+ */
+export async function chatSseResponse(options: {
+  db: Db;
+  userId: string;
+  input: ChatTurnInput;
+  signal: AbortSignal;
+  onAbortReady?: (controller: AbortController) => void;
+  preflight: () => Promise<void>;
+}): Promise<Response> {
+  const { db, userId, input, signal, onAbortReady, preflight } = options;
+
+  await preflight();
+
+  const abortController = new AbortController();
+  onAbortReady?.(abortController);
+  const onClientAbort = () => abortController.abort();
+  if (signal.aborted) abortController.abort();
+  else signal.addEventListener("abort", onClientAbort, { once: true });
+
+  const encoder = new TextEncoder();
+  let closed = false;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit = (event: ChatStreamEvent) => {
+        if (closed) return;
+        try {
+          controller.enqueue(
+            encoder.encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`),
+          );
+        } catch {
+          closed = true;
+        }
+      };
+
+      try {
+        await executeChatTurn(db, input, abortController.signal, emit);
+      } catch (error) {
+        if (error instanceof ResourceNotFoundError) {
+          emit({
+            type: "error",
+            assistantMessageId: null,
+            code: "NOT_FOUND",
+            message: "Resource not found.",
+            retryable: false,
+          });
+        } else {
+          console.error("Chat stream error", error instanceof Error ? error.name : "unknown");
+          emit({
+            type: "error",
+            assistantMessageId: null,
+            code: "INTERNAL_ERROR",
+            message: "Something went wrong while generating the response.",
+            retryable: true,
+          });
+        }
+        emit({ type: "done", assistantMessageId: null, status: "failed" });
+      } finally {
+        closed = true;
+        try {
+          controller.close();
+        } catch {
+          // Already closed by client disconnect.
+        }
+        signal.removeEventListener("abort", onClientAbort);
+        void userId;
+      }
+    },
+    cancel() {
+      closed = true;
+      abortController.abort();
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

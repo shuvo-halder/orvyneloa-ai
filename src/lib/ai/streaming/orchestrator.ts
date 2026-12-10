@@ -1,6 +1,10 @@
 import { and, eq } from "drizzle-orm";
 
-import { buildContext, ContextTooLargeError } from "@/lib/ai/context/context-builder";
+import {
+  buildContext,
+  ContextTooLargeError,
+  resolveContextLimits,
+} from "@/lib/ai/context/context-builder";
 import { estimateTokens } from "@/lib/ai/context/token-estimator";
 import { mockProvider } from "@/lib/ai/providers/mock";
 import { createOpenAICompatibleAdapter } from "@/lib/ai/providers/openai-compatible";
@@ -23,11 +27,14 @@ import {
   findAssistantReplyForUserMessage,
   findUserMessageByIdempotencyKey,
   getActiveBranchMessages,
+  getMessagePath,
+  getOwnedMessageById,
   transitionAssistantMessage,
   updateAssistantContent,
   type MessageRow,
 } from "@/lib/db/repositories/messages";
 import { insertUsageLog } from "@/lib/db/repositories/usage";
+import { getLatestSummary } from "@/lib/db/repositories/summaries";
 import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
 import { parseServerEnv } from "@/lib/validation/env";
 
@@ -63,6 +70,13 @@ export interface ChatTurnInput {
   modelKey?: string | null;
   idempotencyKey: string;
   requestId: string;
+  /**
+   * Internal (edit/regenerate): stream a reply for an already-persisted
+   * user message instead of creating a new user message.
+   */
+  existingUserMessageId?: string | null;
+  /** Internal: idempotency key stored on the assistant row (regenerate). */
+  assistantIdempotencyKey?: string | null;
 }
 
 export type ChatStreamEvent =
@@ -80,6 +94,7 @@ export type ChatStreamEvent =
     }
   | { type: "delta"; assistantMessageId: string; text: string }
   | { type: "usage"; assistantMessageId: string; usage: ProviderUsage }
+  | { type: "context.truncated"; assistantMessageId: string; droppedMessageCount: number }
   | {
       type: "done";
       assistantMessageId: string | null;
@@ -284,46 +299,83 @@ export async function executeChatTurn(
     throw new ResourceNotFoundError();
   }
 
-  // Idempotency: a repeated key returns the existing turn, no new call.
-  const existingUser = await findUserMessageByIdempotencyKey(
-    db,
-    input.conversationId,
-    input.idempotencyKey,
-  );
-  if (existingUser) {
-    const existingAssistant = await findAssistantReplyForUserMessage(db, existingUser.id);
-    await emit({
-      type: "message.created",
-      conversationId: input.conversationId,
-      userMessageId: existingUser.id,
-      assistantMessageId: existingAssistant?.id ?? null,
-    });
-    const status = (existingAssistant?.status ?? "completed") as
-      "completed" | "cancelled" | "interrupted" | "failed";
-    await emit({ type: "done", assistantMessageId: existingAssistant?.id ?? null, status });
-    return { status };
-  }
-
   const settings = await loadSettings(db, input.userId);
   const freeOnly = settings?.freeOnly ?? true;
   const fallbackEnabled = settings?.fallbackEnabled ?? false;
 
-  const previousBranch = await getActiveBranchMessages(db, input.userId, input.conversationId);
-  const parentMessage = previousBranch.at(-1) ?? null;
+  let userMessage: MessageRow;
+  let previousBranch: MessageRow[];
+  let history: ProviderMessage[];
 
-  const userMessage: MessageRow = await createUserMessage(db, input.userId, {
-    conversationId: input.conversationId,
-    content: input.content,
-    parentMessageId: parentMessage?.id ?? null,
-    idempotencyKey: input.idempotencyKey,
-  });
+  if (input.existingUserMessageId) {
+    // Edit/regenerate path: reply to an already-persisted user message.
+    // Assistant-level idempotency dedupes regenerate retries.
+    if (input.assistantIdempotencyKey) {
+      const dup = await findUserMessageByIdempotencyKey(
+        db,
+        input.conversationId,
+        input.assistantIdempotencyKey,
+      );
+      if (dup && dup.role === "assistant") {
+        await emit({
+          type: "message.created",
+          conversationId: input.conversationId,
+          userMessageId: dup.parentMessageId ?? "",
+          assistantMessageId: dup.id,
+        });
+        const status = dup.status as "completed" | "cancelled" | "interrupted" | "failed";
+        await emit({ type: "done", assistantMessageId: dup.id, status });
+        return { status };
+      }
+    }
 
-  const history: ProviderMessage[] = [
-    ...previousBranch
+    const existing = await getOwnedMessageById(db, input.userId, input.existingUserMessageId);
+    if (!existing || existing.conversationId !== input.conversationId || existing.role !== "user") {
+      throw new ResourceNotFoundError();
+    }
+    userMessage = existing;
+    previousBranch = await getMessagePath(db, input.userId, existing.id);
+    history = previousBranch
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-    { role: "user", content: input.content },
-  ];
+      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+  } else {
+    // Idempotency: a repeated key returns the existing turn, no new call.
+    const existingUser = await findUserMessageByIdempotencyKey(
+      db,
+      input.conversationId,
+      input.idempotencyKey,
+    );
+    if (existingUser) {
+      const existingAssistant = await findAssistantReplyForUserMessage(db, existingUser.id);
+      await emit({
+        type: "message.created",
+        conversationId: input.conversationId,
+        userMessageId: existingUser.id,
+        assistantMessageId: existingAssistant?.id ?? null,
+      });
+      const status = (existingAssistant?.status ?? "completed") as
+        "completed" | "cancelled" | "interrupted" | "failed";
+      await emit({ type: "done", assistantMessageId: existingAssistant?.id ?? null, status });
+      return { status };
+    }
+
+    previousBranch = await getActiveBranchMessages(db, input.userId, input.conversationId);
+    const parentMessage = previousBranch.at(-1) ?? null;
+
+    userMessage = await createUserMessage(db, input.userId, {
+      conversationId: input.conversationId,
+      content: input.content,
+      parentMessageId: parentMessage?.id ?? null,
+      idempotencyKey: input.idempotencyKey,
+    });
+
+    history = [
+      ...previousBranch
+        .filter((m) => m.role === "user" || m.role === "assistant")
+        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+      { role: "user", content: input.content },
+    ];
+  }
 
   const target: ResolvedTarget | null = await resolveTarget(db, input.userId, input, conversation);
 
@@ -378,6 +430,7 @@ export async function executeChatTurn(
     modelId: target.modelDbId,
     providerSlug: target.definition.providerSlug,
     modelKey: target.definition.modelKey,
+    idempotencyKey: input.assistantIdempotencyKey ?? null,
   });
   await transitionAssistantMessage(db, input.userId, assistant.id, "streaming");
 
@@ -394,27 +447,59 @@ export async function executeChatTurn(
     model: target.definition.modelKey,
   });
 
-  const contextLimit = Math.min(
-    settings?.contextTokenLimit ?? target.definition.contextWindow,
-    target.definition.contextWindow,
-  );
-  const maxOutput = Math.min(
-    settings?.maxOutputTokens ?? target.definition.maxOutputTokens ?? 2048,
-    target.definition.maxOutputTokens ?? Number.MAX_SAFE_INTEGER,
-  );
-
   let outcome: StreamOutcome;
   let activeTarget: ResolvedTarget = target;
   let estimatedInputTokens = 0;
 
   try {
+    const limits = resolveContextLimits({
+      modelContextWindow: target.definition.contextWindow,
+      modelMaxOutputTokens: target.definition.maxOutputTokens,
+      userContextLimit: settings?.contextTokenLimit ?? null,
+      userMaxOutputTokens: settings?.maxOutputTokens ?? null,
+    });
+    // Optional summarization (MN-P05-003): only when the user enabled
+    // it in settings; covered messages are replaced by the extractive
+    // summary for this request only — history stays stored verbatim.
+    let effectiveHistory = history;
+    let summaryText: string | null = null;
+    if (settings?.summarizationEnabled) {
+      const latestSummary = await getLatestSummary(db, input.userId, input.conversationId).catch(
+        () => null,
+      );
+      if (latestSummary?.coversToMessageId) {
+        const coverIndex = previousBranch.findIndex(
+          (m) => m.id === latestSummary.coversToMessageId,
+        );
+        if (coverIndex >= 0) {
+          effectiveHistory = [
+            ...previousBranch
+              .slice(coverIndex + 1)
+              .filter((m) => m.role === "user" || m.role === "assistant")
+              .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+            { role: "user" as const, content: input.content },
+          ];
+          summaryText = latestSummary.content;
+        }
+      }
+    }
+
     const built = buildContext({
       systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
-      history,
-      contextLimit,
-      maxOutputTokens: maxOutput,
+      summary: summaryText,
+      history: effectiveHistory,
+      contextLimit: limits.contextLimit,
+      maxOutputTokens: limits.maxOutputTokens,
+      safetyMarginTokens: limits.safetyMarginTokens,
     });
     estimatedInputTokens = built.estimatedInputTokens;
+    if (built.truncated) {
+      await emit({
+        type: "context.truncated",
+        assistantMessageId: assistant.id,
+        droppedMessageCount: built.droppedMessageCount,
+      });
+    }
 
     const runAttempt = async (attemptTarget: ResolvedTarget, attemptAssistant: MessageRow) => {
       let lastPersistedLength = 0;
@@ -426,7 +511,7 @@ export async function executeChatTurn(
         request: {
           modelKey: attemptTarget.definition.modelKey,
           messages: built.messages,
-          maxOutputTokens: maxOutput,
+          maxOutputTokens: limits.maxOutputTokens,
         },
         signal,
         idleTimeoutMs: parseServerEnv(process.env).PROVIDER_IDLE_TIMEOUT_MS,

@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 24 REVIEW, 28 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 32 REVIEW, 20 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -621,10 +621,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P04-009
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build conservative token estimation, output reservation, system prompt budget, safety margin, and active-branch selection.
 - **Acceptance criteria:** Never sends unrelated conversations; complete history preserved; boundary tests; truncation deterministic.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Hardened the Phase 04 context builder: selection is now a contiguous newest-first suffix (stops at the first message that does not fit instead of cherry-picking older smaller messages), system prompt is budgeted first with a hard error when it alone exceeds budget, and `resolveContextLimits` clamps user context/output settings to model limits while guaranteeing a positive input budget after output reservation + safety margin (throwing `ContextTooLargeError` otherwise). The orchestrator now resolves limits through this helper. Builder input is exactly one conversation's active branch (structural guarantee against cross-conversation leakage), and truncation never mutates stored history. Tests (`tests/unit/context-builder.test.ts`, 8 tests + existing runner/context tests): clamping, output reservation arithmetic, impossible-budget throw, contiguous-suffix selection, determinism, single-history construction, estimator monotonicity/overhead. Lint/typecheck exit 0; targeted tests 17/17 pass.
 - **Related files:** `src/lib/ai/context/`, tests
 
 ## MN-P05-002 — Add Context Truncation Notice and Manual Reset
@@ -632,10 +632,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P1
 - **Depends on:** MN-P05-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Inform the user when older context is omitted and provide manual context reset.
 - **Acceptance criteria:** Notice is accurate; reset does not delete history; UI accessible; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Orchestrator now emits a `context.truncated` SSE event (dropped count from the builder) before streaming; the real workspace shows an accessible (`role="note"`) banner formatted by the pure, unit-tested `formatContextNotice` helper (singular/plural, states history is preserved) with a Reset context button. Manual reset: `POST /api/conversations/[id]/context/reset` (auth + origin + API rate limit) sets `active_leaf_message_id = null` via `resetConversationContext` — stored messages are untouched and remain exportable via `branch=all`; UI confirms first, is disabled while streaming, and reloads the (now empty) active branch. Tests: context-notice unit tests (3) plus existing builder truncation tests pass; lint/typecheck exit 0. Browser verification against a live DB pending (ADR-021).
 - **Related files:** context builder, chat UI, conversation settings
 
 ## MN-P05-003 — Implement Optional Summarization
@@ -643,10 +643,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P2
 - **Depends on:** MN-P05-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add optional summaries for older active-branch segments with explicit consent and attribution.
 - **Acceptance criteria:** Summary cannot replace history; bounded cost/free policy respected; disabled by default if reliable implementation unavailable; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Local extractive summarizer (`src/lib/ai/context/summarizer.ts`): disabled unless explicitly enabled, zero provider calls/cost, length-capped digest labeled as extractive. Schema: `conversation_summaries` table + `user_settings.summarization_enabled` (default false), migration `0005_summaries` generated (`drizzle-kit check` passes; live apply pending ADR-021). Repository enforces conversation ownership. Context builder accepts an optional summary only when it fits budget; orchestrator uses the latest stored summary only when the user enabled summarization, slicing covered messages for that request only — originals untouched. `POST /api/conversations/[id]/summaries` (auth/origin/rate-limited) refuses when disabled, summarizes all but the last 4 active-branch messages (or through a chosen message), and stores coverage ids + estimated tokens; settings page gained the opt-in toggle and the workspace a Summarize button. Tests (`tests/unit/summarizer.test.ts`, 5 tests): disabled-by-default, empty handling, digest content/estimate, length cap, builder fit/no-fit. Lint/typecheck exit 0.
 - **Related files:** `conversation_summaries`, context module, tests
 
 ## MN-P05-004 — Implement Message Branching API and UI
@@ -654,10 +654,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P04-009
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement branch creation, active leaf updates, and branch navigation UI.
 - **Acceptance criteria:** Old branches preserved; active path deterministic; parent/conversation invariants; export compatibility.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Pure path/sibling helpers (`src/lib/chat/branching.ts`: leaf→root walk with cycle/missing guards, sibling positions) shared by mock and API messages. Server: `setActiveLeafMessage` repository (ownership + same-conversation leaf invariants) and `POST /api/conversations/[id]/branches` returning the new active path; `GET .../messages` now also returns `activeLeafMessageId`. Mock store gained `activeLeafId` (seeded, updated on append, `setMockActiveLeaf`). UI: `MessageList` shows previous/next branch controls with position (`1/2`) for multi-response parents; real workspace loads `branch=all`, renders the active path, and persists switches via the branches endpoint (reverting on failure); mock workspace renders its active path with local switching. Tests (`tests/unit/branching.test.ts`, 4 tests): path walking, cycle guard, sibling positions, mock leaf updates. Lint/typecheck exit 0; targeted tests pass. Live branch switching against a DB pending (ADR-021).
 - **Related files:** message repository/API, chat UI, tests
 
 ## MN-P05-005 — Implement Edit and Regenerate Flows
@@ -665,10 +665,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P05-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add user-message editing and assistant regeneration as new branches with streaming.
 - **Acceptance criteria:** Original immutable; new branch streams; ownership/idempotency; tests for edit/regenerate.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Orchestrator gained an internal existing-user mode (reply to a persisted user message; history = deterministic path to that message; assistant-row idempotency key dedupes regenerate retries). `POST /api/messages/[id]/edit` creates a sibling user message under the target's parent with key `edit:<clientRequestId>` (replaying the key reuses the same branch) and streams the reply; `POST /api/messages/[id]/regenerate` streams a sibling assistant reply under the same user message with key `regen:<clientRequestId>`. Originals are never mutated (append-only inserts). Shared SSE plumbing extracted to `chatSseResponse`. UI: Edit (inline editor, auto-focus, Save/Cancel) and Regenerate buttons in `MessageList`; mock workspace streams edit/regenerate replies incrementally, real workspace drains the SSE stream then reloads (server checkpoints persist throughout). Actual runs: lint/typecheck exit 0, 114 unit tests pass, build passes with both routes dynamic. Live DB-backed edit/regenerate verification pending (ADR-021).
 - **Related files:** message APIs, chat orchestrator, chat UI, tests
 
 ## MN-P05-006 — Implement Markdown and JSON Export
@@ -676,10 +676,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P05-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Export active branch as Markdown and complete tree as JSON.
 - **Acceptance criteria:** Ownership; safe filenames; no secrets; branch/attribution included; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Pure export service (`src/lib/chat/export.ts`): Markdown renders only the active path with role/provider/model attribution and non-completed status markers; JSON (`orvyneloa.conversation` v1) contains the complete tree with whitelisted fields only (no idempotency keys, search vectors, error messages, or secrets). `GET /api/conversations/[id]/export?format=markdown|json` enforces session + ownership, validates format, and serves safe slugified attachment filenames (ADR-014). UI: real workspace gets Export Markdown/JSON download links; mock workspace exports Markdown client-side from its active path. Tests (`tests/unit/export.test.ts`, 4 tests): slug/filename safety, active-only Markdown, complete-tree JSON field whitelist, status markers. Lint/typecheck exit 0; targeted tests pass. Live download against a DB pending (ADR-021).
 - **Related files:** export service/API, tests, ADR-014
 
 ## MN-P05-007 — Implement Interrupted-Stream Recovery and Safe Retry
@@ -687,10 +687,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P04-007, MN-P05-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add recovery for stale streams and controlled retry/regeneration paths.
 - **Acceptance criteria:** Stale state reconciled; partial content preserved; no duplicate provider calls; UI clearly distinguishes retry from completed.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Recovery already implemented in Phase 04 (`reconcileStaleStreamingMessages` preserves partial content and marks `interrupted`; runner cancel/timeout semantics) and now also runs on every `GET .../messages` read before serving the branch. Added pure `retry-policy` (`decideAutomaticRetry`: max one automatic attempt, pre-stream failures only, never for rate-limit/quota/auth/cancelled; `canManualRetry`: terminal non-completed only) with 4 unit tests, and the message list now labels failed/interrupted assistant actions "Retry" (aria-label "Retry response") vs "Regenerate" otherwise — retries always create new branches via MN-P05-005, so no duplicate provider call can occur for the same clientRequestId (edit/regenerate idempotency keys). Lint/typecheck exit 0; targeted tests pass. Live recovery against a database pending (ADR-021).
 - **Related files:** recovery service, chat UI, tests
 
 ## MN-P05-008 — Context, Branching, and Recovery Phase Gate
@@ -698,10 +698,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P05-001 through MN-P05-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Run integration/E2E tests for continuity across refresh, model change, restart, branch/edit, and recovery.
 - **Acceptance criteria:** All targeted tests pass; docs/progress/handover updated; no fabricated evidence.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Gate executed code-first under ADR-021 (2026-12-10): format:check pass (after LF normalization; no content churn), lint 0, typecheck 0, unit tests 122/122 (context budgeting/boundaries, truncation notice, summarizer, branching, export, retry policy, plus all prior suites), integration 1 skipped (no DB), build passed (all Phase 05 routes present), Playwright 3/3 passed. Continuity across refresh is unit-verified for the mock path (serialize/parse round-trip) and by construction for DB rows (active-leaf path queries); restart/model-change/authenticated-browser continuity requires a database and remains pending. Phase 05 tasks MN-P05-001…008 are REVIEW; the gate closes only with that live verification.
 - **Related files:** test suites, `docs/TESTING.md`, `docs/PROGRESS.md`
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 24 |
-| TODO | 28 |
+| REVIEW | 32 |
+| TODO | 20 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 24 REVIEW (MN-P02-001…007, MN-P03-001…008 and MN-P04-001…009 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 28 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 32 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009 and MN-P05-001…008 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 20 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

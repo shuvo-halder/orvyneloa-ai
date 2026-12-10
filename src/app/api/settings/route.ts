@@ -21,6 +21,7 @@ const patchSchema = z
   .object({
     freeOnly: z.boolean().optional(),
     fallbackEnabled: z.boolean().optional(),
+    summarizationEnabled: z.boolean().optional(),
   })
   .refine((value) => Object.keys(value).length > 0, { message: "At least one field is required." });
 
@@ -42,6 +43,7 @@ export async function GET() {
     return jsonResponse({
       freeOnly: row?.freeOnly ?? true,
       fallbackEnabled: row?.fallbackEnabled ?? false,
+      summarizationEnabled: row?.summarizationEnabled ?? false,
     });
   } catch (error) {
     return handleApiError(error);
@@ -57,11 +59,19 @@ export async function PATCH(request: Request) {
     const input = patchSchema.parse(await readJsonBody(request));
     const db = getDb();
 
-    const values: { userId: string; freeOnly?: boolean; fallbackEnabled?: boolean } = {
+    const values: {
+      userId: string;
+      freeOnly?: boolean;
+      fallbackEnabled?: boolean;
+      summarizationEnabled?: boolean;
+    } = {
       userId: user.id,
     };
     if (input.freeOnly !== undefined) values.freeOnly = input.freeOnly;
     if (input.fallbackEnabled !== undefined) values.fallbackEnabled = input.fallbackEnabled;
+    if (input.summarizationEnabled !== undefined) {
+      values.summarizationEnabled = input.summarizationEnabled;
+    }
 
     const [row] = await db
       .insert(userSettings)
@@ -73,6 +83,9 @@ export async function PATCH(request: Request) {
           ...(input.fallbackEnabled !== undefined
             ? { fallbackEnabled: input.fallbackEnabled }
             : {}),
+          ...(input.summarizationEnabled !== undefined
+            ? { summarizationEnabled: input.summarizationEnabled }
+            : {}),
         },
       })
       .returning();
@@ -80,6 +93,7 @@ export async function PATCH(request: Request) {
     return jsonResponse({
       freeOnly: row?.freeOnly ?? true,
       fallbackEnabled: row?.fallbackEnabled ?? false,
+      summarizationEnabled: row?.summarizationEnabled ?? false,
     });
   } catch (error) {
     return handleApiError(error);

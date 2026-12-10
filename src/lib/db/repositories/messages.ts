@@ -159,6 +159,7 @@ export interface CreateAssistantMessageInput {
   modelId?: string | null;
   providerSlug?: string | null;
   modelKey?: string | null;
+  idempotencyKey?: string | null;
 }
 
 export async function createAssistantMessage(
@@ -181,6 +182,7 @@ export async function createAssistantMessage(
       modelId: input.modelId ?? null,
       providerSlug: input.providerSlug ?? null,
       modelKey: input.modelKey ?? null,
+      idempotencyKey: input.idempotencyKey ?? null,
     })
     .returning();
 
@@ -288,6 +290,44 @@ export async function updateAssistantContent(
     .returning();
 
   return row as MessageRow;
+}
+
+/** Set a conversation's active leaf (branch switching, MN-P05-004). */
+export async function setActiveLeafMessage(
+  db: Db,
+  userId: string,
+  conversationId: string,
+  leafMessageId: string,
+): Promise<MessageRow> {
+  await assertOwnedConversation(db, userId, conversationId);
+
+  const [leaf] = await db.select().from(messages).where(eq(messages.id, leafMessageId)).limit(1);
+  if (!leaf || leaf.conversationId !== conversationId) {
+    throw new ResourceNotFoundError();
+  }
+
+  await db
+    .update(conversations)
+    .set({ activeLeafMessageId: leafMessageId, updatedAt: new Date() })
+    .where(eq(conversations.id, conversationId));
+
+  return leaf;
+}
+
+/** Load one message owned (via its conversation) by the user. */
+export async function getOwnedMessageById(
+  db: Db,
+  userId: string,
+  messageId: string,
+): Promise<MessageRow | null> {
+  const [owned] = await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(eq(messages.id, messageId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  return owned?.message ?? null;
 }
 
 /** Find a user message by its idempotency key within a conversation. */

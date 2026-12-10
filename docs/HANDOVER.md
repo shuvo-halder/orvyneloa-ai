@@ -2,11 +2,11 @@
 
 - **Last updated:** 2026-12-10 09:12 UTC
 - **Version:** `0.1.0-alpha`
-- **Current phase:** Phase 04 — AI Gateway and Streaming (code-first, ADR-021)
-- **Active task:** none — MN-P04-001…009 REVIEW, MN-P02-008/009 BLOCKED
-- **Last completed task:** `MN-P01-006` DONE; MN-P03-008 code-complete in REVIEW
-- **Git branch/worktree:** Feature branch `feat/phase-04-ai-gateway` (owner merges later), per-task commits; `master` contains merged Phases 00-03 + Orvyneloa README (`7656e04`, pushed). Untracked `docs/gpt-plan.md` is not agent-created - do not touch it.
-- **Next task:** Phase 05 (`MN-P05-001`) on new branch `feat/phase-05-context-advanced`, or unblock DB verification when PostgreSQL/Docker is available.
+- **Current phase:** Phase 05 — Context and Advanced Chat (code-first, ADR-021)
+- **Active task:** none — MN-P05-001…008 REVIEW, MN-P02-008/009 BLOCKED
+- **Last completed task:** `MN-P01-006` DONE; MN-P05-008 code-complete in REVIEW
+- **Git branch/worktree:** Feature branch `feat/phase-05-context-advanced` (owner merges later), per-task commits; `master` contains merged Phases 00-03 + Orvyneloa README (`7656e04`, pushed); `feat/phase-04-ai-gateway` pushed. Untracked `docs/gpt-plan.md` is not agent-created - do not touch it.
+- **Next task:** Phase 06 (`MN-P06-001`) on new branch `feat/phase-06-settings-usage`, or unblock DB verification when PostgreSQL/Docker is available.
 
 ## 1. Project Summary
 
@@ -38,7 +38,8 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 - Phase 02 code-first (ADR-021, all REVIEW pending live DB): Better Auth config + CLI-generated schema/migration (`drizzle/0001_auth.sql`), idempotent admin provisioning, login/logout UI + `/api/auth/[...all]`, server guards + Next 16 proxy, origin validation, PostgreSQL-backed rate limiting (login hook), `conversations`/`messages` schemas + migrations (`0002`/`0003`), repositories, and conversation/message APIs. Unit tests 38/38 at that checkpoint, lint/typecheck/build pass, E2E 2/2 (redirect + login render).
 - Phase 03 code-first (ADR-021, all REVIEW pending live DB/authenticated browser): responsive workspace shell + sidebar (grouping/search/management), composer/message list with states, safe Markdown/Shiki rendering, theme/shortcuts/a11y, and a localStorage mock persistence path (ADR-019) with simulated streaming. Unit tests 55/55 at that checkpoint, E2E 3/3, build passes.
 - Phase 04 code-first (ADR-021, all REVIEW pending live DB): provider adapter contract, deterministic mock provider, Vercel AI SDK OpenAI-compatible adapter (disabled/unconfigured), registry + fail-closed eligibility, context builder, streaming runner (idle timeout/cancel), SSE `/api/chat` orchestrator with lifecycle/idempotency/partial checkpoints/pre-stream-only fallback, model selector + consent/settings APIs + providers page, usage logging + `/api/usage`. Unit tests 94/94, E2E 3/3, build passes; integration skipped (no DB).
-- Not implemented: context/branching UI (Phase 05), full settings/usage pages (Phase 06), production deployment (Phase 07), release (Phase 08). No external provider is configured. Live DB migration, compose startup, integration, restart-persistence, and authenticated visual checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
+- Phase 05 code-first (ADR-021, all REVIEW pending live DB/authenticated browser): hardened context budgeting (contiguous suffix + limit clamping), truncation notice + manual reset, opt-in local extractive summarization (migration 0005), branching API/UI (active leaf, sibling switcher), edit/regenerate flows (new branches, idempotent), Markdown/JSON export, retry policy + recovery-on-read. Unit tests 122/122, E2E 3/3, build passes; integration skipped (no DB).
+- Not implemented: full settings/usage pages (Phase 06), production deployment (Phase 07), release (Phase 08). No external provider is configured. Live DB migration, compose startup, integration, restart-persistence, and authenticated visual checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
 
 ### Documentation Created
 

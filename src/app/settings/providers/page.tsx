@@ -18,6 +18,7 @@ interface ProviderItem {
 interface SettingsState {
   freeOnly: boolean;
   fallbackEnabled: boolean;
+  summarizationEnabled?: boolean;
 }
 
 /**
@@ -178,6 +179,22 @@ export default function ProviderSettingsPage() {
             <span className="block text-xs text-muted-foreground">
               Unknown or paid pricing is ineligible. Application filtering cannot guarantee zero
               provider charges.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4"
+            checked={settings?.summarizationEnabled ?? false}
+            disabled={!settings}
+            onChange={(event) => void patchSettings({ summarizationEnabled: event.target.checked })}
+          />
+          <span>
+            <span className="font-medium">Summarize older context (off by default)</span>
+            <span className="block text-xs text-muted-foreground">
+              Local extractive summaries only — no provider call and no cost. Original messages are
+              always preserved.
             </span>
           </span>
         </label>

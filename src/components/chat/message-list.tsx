@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, Check, Copy } from "lucide-react";
+import { ArrowDown, Check, ChevronLeft, ChevronRight, Copy, Pencil, RefreshCw } from "lucide-react";
 
+import type { SiblingPosition } from "@/lib/chat/branching";
 import type { MockMessage } from "@/lib/chat/mock-store";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,12 @@ interface MessageListProps {
   onRetry?: () => void;
   /** Assistant message renderer (Markdown in MN-P03-005). */
   renderAssistantContent?: (message: MockMessage) => ReactNode;
+  /** Branch sibling info for assistant messages (MN-P05-004). */
+  branchControlsFor?: (message: MockMessage) => SiblingPosition | null;
+  onSwitchBranch?: (leafMessageId: string) => void;
+  /** Edit a user message / regenerate an assistant reply (MN-P05-005). */
+  onEditUser?: (message: MockMessage) => void;
+  onRegenerate?: (message: MockMessage) => void;
 }
 
 const NEAR_BOTTOM_PX = 120;
@@ -53,6 +60,10 @@ export function MessageList({
   error = null,
   onRetry,
   renderAssistantContent,
+  branchControlsFor,
+  onSwitchBranch,
+  onEditUser,
+  onRegenerate,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
@@ -171,9 +182,73 @@ export function MessageList({
                         ? `${message.providerSlug ?? "mock"} · ${message.modelKey ?? "mock"}`
                         : "You"}
                     </span>
-                    {message.role === "assistant" && message.content ? (
-                      <CopyButton text={message.content} />
-                    ) : null}
+                    <span className="flex items-center gap-1">
+                      {message.role === "assistant" &&
+                        (() => {
+                          const controls = branchControlsFor?.(message) ?? null;
+                          if (!controls || controls.total <= 1 || !onSwitchBranch) return null;
+                          return (
+                            <span
+                              className="flex items-center gap-0.5"
+                              aria-label={`Response ${controls.index + 1} of ${controls.total}`}
+                            >
+                              <button
+                                type="button"
+                                disabled={!controls.previousId}
+                                onClick={() =>
+                                  controls.previousId && onSwitchBranch(controls.previousId)
+                                }
+                                aria-label="Previous response branch"
+                                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+                              >
+                                <ChevronLeft aria-hidden className="size-4" />
+                              </button>
+                              <span className="text-xs text-muted-foreground">
+                                {controls.index + 1}/{controls.total}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={!controls.nextId}
+                                onClick={() => controls.nextId && onSwitchBranch(controls.nextId)}
+                                aria-label="Next response branch"
+                                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
+                              >
+                                <ChevronRight aria-hidden className="size-4" />
+                              </button>
+                            </span>
+                          );
+                        })()}
+                      {message.role === "user" && onEditUser ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditUser(message)}
+                          aria-label="Edit message"
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <Pencil aria-hidden className="size-3.5" /> Edit
+                        </button>
+                      ) : null}
+                      {message.role === "assistant" && onRegenerate ? (
+                        <button
+                          type="button"
+                          onClick={() => onRegenerate(message)}
+                          aria-label={
+                            message.status === "failed" || message.status === "interrupted"
+                              ? "Retry response"
+                              : "Regenerate response"
+                          }
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <RefreshCw aria-hidden className="size-3.5" />
+                          {message.status === "failed" || message.status === "interrupted"
+                            ? "Retry"
+                            : "Regenerate"}
+                        </button>
+                      ) : null}
+                      {message.role === "assistant" && message.content ? (
+                        <CopyButton text={message.content} />
+                      ) : null}
+                    </span>
                   </footer>
                 </article>
               </div>

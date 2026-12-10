@@ -6,8 +6,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/chat/composer";
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { MessageList } from "@/components/chat/message-list";
-import { appendMockMessage, updateMockMessage, type MockMessage } from "@/lib/chat/mock-store";
+import { getActivePath, getSiblingPosition } from "@/lib/chat/branching";
+import {
+  appendMockMessage,
+  setMockActiveLeaf,
+  updateMockMessage,
+  type MockMessage,
+} from "@/lib/chat/mock-store";
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
+import { formatContextNotice } from "@/lib/chat/context-notice";
+import { conversationToMarkdown, exportFilename } from "@/lib/chat/export";
 import { parseSseChunk, readModelSelection } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
@@ -52,37 +60,10 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
     };
   }, []);
 
-  function handleSend(content: string) {
-    if (!conversation || streamingId) return;
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
 
-    const parentMessage = conversation.messages[conversation.messages.length - 1] ?? null;
-
-    let userMessageId = "";
-    let assistantMessageId = "";
-    update((current) => {
-      const withUser = appendMockMessage(current, conversationId, {
-        parentId: parentMessage?.id ?? null,
-        role: "user",
-        content,
-        status: "completed",
-        providerSlug: null,
-        modelKey: null,
-      });
-      userMessageId = withUser.message.id;
-
-      const withAssistant = appendMockMessage(withUser.state, conversationId, {
-        parentId: userMessageId,
-        role: "assistant",
-        content: "",
-        status: "streaming",
-        providerSlug: "mock",
-        modelKey: "mock-fast",
-      });
-      assistantMessageId = withAssistant.message.id;
-      return withAssistant.state;
-    });
-
-    chunksRef.current = chunkText(mockReplyFor(content), 6);
+  function startMockStream(assistantMessageId: string, prompt: string) {
+    chunksRef.current = chunkText(mockReplyFor(prompt), 6);
     indexRef.current = 0;
     setStreamingId(assistantMessageId);
 
@@ -114,6 +95,86 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
     }, 60);
   }
 
+  function appendAssistantAndStream(parentUserId: string, prompt: string) {
+    let assistantMessageId = "";
+    update((current) => {
+      const withAssistant = appendMockMessage(current, conversationId, {
+        parentId: parentUserId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        providerSlug: "mock",
+        modelKey: "mock-fast",
+      });
+      assistantMessageId = withAssistant.message.id;
+      return withAssistant.state;
+    });
+    startMockStream(assistantMessageId, prompt);
+  }
+
+  function handleSend(content: string) {
+    if (!conversation || streamingId) return;
+
+    const parentMessage = conversation.messages[conversation.messages.length - 1] ?? null;
+
+    let userMessageId = "";
+    let assistantMessageId = "";
+    update((current) => {
+      const withUser = appendMockMessage(current, conversationId, {
+        parentId: parentMessage?.id ?? null,
+        role: "user",
+        content,
+        status: "completed",
+        providerSlug: null,
+        modelKey: null,
+      });
+      userMessageId = withUser.message.id;
+
+      const withAssistant = appendMockMessage(withUser.state, conversationId, {
+        parentId: userMessageId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        providerSlug: "mock",
+        modelKey: "mock-fast",
+      });
+      assistantMessageId = withAssistant.message.id;
+      return withAssistant.state;
+    });
+
+    startMockStream(assistantMessageId, content);
+  }
+
+  function handleEditSave() {
+    if (!conversation || !editing || streamingId) return;
+    const target = conversation.messages.find((m) => m.id === editing.id);
+    const content = editing.draft.trim();
+    if (!target || !content) return;
+
+    let newUserId = "";
+    update((current) => {
+      const appended = appendMockMessage(current, conversationId, {
+        parentId: target.parentId,
+        role: "user",
+        content,
+        status: "completed",
+        providerSlug: null,
+        modelKey: null,
+      });
+      newUserId = appended.message.id;
+      return appended.state;
+    });
+    setEditing(null);
+    appendAssistantAndStream(newUserId, content);
+  }
+
+  function handleRegenerate(message: MockMessage) {
+    if (streamingId || !message.parentId) return;
+    const parent = conversation?.messages.find((m) => m.id === message.parentId);
+    if (!parent) return;
+    appendAssistantAndStream(parent.id, parent.content);
+  }
+
   if (!ready) {
     return <MessageList messages={[]} loading />;
   }
@@ -134,17 +195,108 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
 
   return (
     <div className="flex h-full flex-col">
-      <p
-        role="note"
-        className="mx-auto mt-3 w-[min(100%-2rem,48rem)] rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
-      >
-        Mock data — development preview. Messages stay in this browser (localStorage); the server
-        gateway replaces this path in Phase 04.
-      </p>
+      <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] items-start justify-between gap-2">
+        <p
+          role="note"
+          className="flex-1 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+        >
+          Mock data — development preview. Messages stay in this browser (localStorage); the server
+          gateway replaces this path in Phase 04.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            const active = getActivePath(
+              conversation.messages,
+              conversation.activeLeafId ?? conversation.messages.at(-1)?.id ?? null,
+            );
+            const md = conversationToMarkdown(
+              {
+                id: conversation.id,
+                title: conversation.title,
+                selectedModelId: conversation.selectedModelId,
+                systemPrompt: conversation.systemPrompt,
+                createdAt: new Date(conversation.createdAt).toISOString(),
+                updatedAt: new Date(conversation.updatedAt).toISOString(),
+              },
+              active.map((m) => ({
+                id: m.id,
+                parentId: m.parentId,
+                role: m.role,
+                content: m.content,
+                status: m.status,
+                providerSlug: m.providerSlug,
+                modelKey: m.modelKey,
+                errorCategory: null,
+                createdAt: new Date(m.createdAt).toISOString(),
+              })),
+              new Date().toISOString(),
+            );
+            const blob = new Blob([md], { type: "text/markdown" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = exportFilename(conversation, "md");
+            anchor.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+        >
+          Export Markdown
+        </button>
+      </div>
       <MessageList
-        messages={conversation.messages}
+        messages={getActivePath(
+          conversation.messages,
+          conversation.activeLeafId ?? conversation.messages.at(-1)?.id ?? null,
+        )}
+        branchControlsFor={(message) =>
+          message.role === "assistant" ? getSiblingPosition(conversation.messages, message) : null
+        }
+        onSwitchBranch={(leafId) =>
+          update((current) => setMockActiveLeaf(current, conversationId, leafId))
+        }
+        onEditUser={(message) => setEditing({ id: message.id, draft: message.content })}
+        onRegenerate={handleRegenerate}
         renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
       />
+      {editing ? (
+        <form
+          className="mx-auto flex w-full max-w-3xl flex-col gap-2 border-t border-border px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            handleEditSave();
+          }}
+        >
+          <label htmlFor="mock-edit-message" className="text-sm font-medium">
+            Edit message (creates a new branch; original is preserved)
+          </label>
+          <textarea
+            id="mock-edit-message"
+            autoFocus
+            value={editing.draft}
+            onChange={(event) => setEditing({ ...editing, draft: event.target.value })}
+            rows={3}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          />
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={streamingId !== null}
+              className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            >
+              Save and resend
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(null)}
+              className="rounded-md px-3 py-1.5 text-sm hover:bg-accent"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
       <Composer
         onSend={handleSend}
         streaming={streamingId !== null}
@@ -170,17 +322,24 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   const [messages, setMessages] = useState<MockMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [contextNotice, setContextNotice] = useState<string | null>(null);
+  const [editingReal, setEditingReal] = useState<{ id: string; draft: string } | null>(null);
+  const [activeLeafId, setActiveLeafId] = useState<string | null | undefined>(undefined);
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
     try {
       const response = await fetch(
-        `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+        `/api/conversations/${encodeURIComponent(conversationId)}/messages?branch=all`,
       );
       if (!response.ok) throw new Error("load failed");
-      const data = (await response.json()) as { items: ApiMessage[] };
+      const data = (await response.json()) as {
+        items: ApiMessage[];
+        activeLeafMessageId?: string | null;
+      };
       setError(null);
+      setActiveLeafId(data.activeLeafMessageId ?? undefined);
       setMessages(
         data.items.map((m) => ({
           id: m.id,
@@ -207,6 +366,30 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     void load();
   }, [load]);
 
+  const displayedMessages = getActivePath(
+    messages,
+    activeLeafId === undefined ? (messages.at(-1)?.id ?? null) : activeLeafId,
+  );
+
+  async function handleSwitchBranch(leafMessageId: string) {
+    const previous = activeLeafId;
+    setActiveLeafId(leafMessageId);
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/branches`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leafMessageId }),
+        },
+      );
+      if (!response.ok) throw new Error("branch switch failed");
+    } catch {
+      setActiveLeafId(previous);
+      setError("Could not switch branch. Please try again.");
+    }
+  }
+
   async function handleSend(content: string) {
     if (streaming) return;
     const selection = readModelSelection();
@@ -215,11 +398,12 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     let assistantId = tempAssistantId;
 
     setError(null);
+    setActiveLeafId(tempAssistantId);
     setMessages((current) => [
       ...current,
       {
         id: tempUserId,
-        parentId: current.at(-1)?.id ?? null,
+        parentId: displayedMessages.at(-1)?.id ?? null,
         role: "user",
         content,
         status: "completed",
@@ -310,6 +494,10 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
             setMessages((current) =>
               current.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
             );
+          } else if (raw.event === "context.truncated") {
+            const dropped =
+              typeof payload.droppedMessageCount === "number" ? payload.droppedMessageCount : 0;
+            setContextNotice(formatContextNotice(dropped));
           } else if (raw.event === "error") {
             setError(typeof payload.message === "string" ? payload.message : "Generation failed.");
           } else if (raw.event === "done") {
@@ -342,18 +530,227 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     abortRef.current?.abort();
   }
 
+  async function handleSummarize() {
+    if (streaming) return;
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/summaries`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        let message = "Summarization is unavailable.";
+        try {
+          const data = (await response.json()) as { error?: { message?: string } };
+          if (data?.error?.message) message = data.error.message;
+        } catch {
+          // Keep generic message.
+        }
+        setError(message);
+        return;
+      }
+      setContextNotice(
+        "Extractive summary saved. Older messages will be represented by it in future requests; originals remain stored.",
+      );
+    } catch {
+      setError("Could not create a summary. Please try again.");
+    }
+  }
+
+  async function drainSse(response: Response): Promise<void> {
+    // Edit/regenerate on the real path: drain the SSE stream to
+    // completion (server persists checkpoints), then reload. An
+    // incremental reader is shared with handleSend for new turns.
+    if (!response.ok || !response.body) throw new Error("request failed");
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done } = await reader.read();
+      if (done) break;
+    }
+  }
+
+  async function handleEditSaveReal() {
+    if (!editingReal || streaming) return;
+    const content = editingReal.draft.trim();
+    if (!content) return;
+    setStreaming(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/messages/${encodeURIComponent(editingReal.id)}/edit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content, clientRequestId: crypto.randomUUID() }),
+      });
+      if (
+        !response.ok ||
+        !(response.headers.get("content-type") ?? "").includes("text/event-stream")
+      ) {
+        throw new Error("edit failed");
+      }
+      await drainSse(response);
+      setEditingReal(null);
+      await load();
+    } catch {
+      setError("Could not save the edited message. Please try again.");
+    } finally {
+      setStreaming(false);
+    }
+  }
+
+  async function handleRegenerateReal(message: MockMessage) {
+    if (streaming) return;
+    setStreaming(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/messages/${encodeURIComponent(message.id)}/regenerate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientRequestId: crypto.randomUUID() }),
+      });
+      if (
+        !response.ok ||
+        !(response.headers.get("content-type") ?? "").includes("text/event-stream")
+      ) {
+        throw new Error("regenerate failed");
+      }
+      await drainSse(response);
+      await load();
+    } catch {
+      setError("Could not regenerate the response. Please try again.");
+    } finally {
+      setStreaming(false);
+    }
+  }
+
+  async function handleResetContext() {
+    if (streaming) return;
+    if (
+      !window.confirm(
+        "Reset context? Older messages stay saved in this conversation, but the provider will no longer receive them as context.",
+      )
+    ) {
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/context/reset`,
+        { method: "POST" },
+      );
+      if (!response.ok) throw new Error("reset failed");
+      setContextNotice(null);
+      setLoading(true);
+      await load();
+    } catch {
+      setError("Could not reset context. Please try again.");
+    }
+  }
+
   return (
     <div className="flex h-full flex-col">
+      {contextNotice ? (
+        <p
+          role="note"
+          className="mx-auto mt-3 w-[min(100%-2rem,48rem)] rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+        >
+          {contextNotice}{" "}
+          <button
+            type="button"
+            onClick={() => void handleResetContext()}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Reset context
+          </button>
+        </p>
+      ) : (
+        <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] flex-wrap items-center justify-end gap-1">
+          <a
+            href={`/api/conversations/${encodeURIComponent(conversationId)}/export?format=markdown`}
+            download
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          >
+            Export Markdown
+          </a>
+          <a
+            href={`/api/conversations/${encodeURIComponent(conversationId)}/export?format=json`}
+            download
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+          >
+            Export JSON
+          </a>
+          <button
+            type="button"
+            onClick={() => void handleSummarize()}
+            disabled={streaming}
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+          >
+            Summarize older context
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleResetContext()}
+            disabled={streaming}
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+          >
+            Reset context
+          </button>
+        </div>
+      )}
       <MessageList
-        messages={messages}
+        messages={displayedMessages}
         loading={loading}
         error={error}
         onRetry={() => {
           setLoading(true);
           void load();
         }}
+        branchControlsFor={(message) =>
+          message.role === "assistant" ? getSiblingPosition(messages, message) : null
+        }
+        onSwitchBranch={(leafId) => void handleSwitchBranch(leafId)}
+        onEditUser={(message) => setEditingReal({ id: message.id, draft: message.content })}
+        onRegenerate={(message) => void handleRegenerateReal(message)}
         renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
       />
+      {editingReal ? (
+        <form
+          className="mx-auto flex w-full max-w-3xl flex-col gap-2 border-t border-border px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleEditSaveReal();
+          }}
+        >
+          <label htmlFor="real-edit-message" className="text-sm font-medium">
+            Edit message (creates a new branch; original is preserved)
+          </label>
+          <textarea
+            id="real-edit-message"
+            autoFocus
+            value={editingReal.draft}
+            onChange={(event) => setEditingReal({ ...editingReal, draft: event.target.value })}
+            rows={3}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          />
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={streaming}
+              className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground disabled:opacity-50"
+            >
+              Save and resend
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingReal(null)}
+              className="rounded-md px-3 py-1.5 text-sm hover:bg-accent"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : null}
       <Composer
         onSend={handleSend}
         streaming={streaming}

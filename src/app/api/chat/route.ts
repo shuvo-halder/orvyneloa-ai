@@ -13,9 +13,8 @@ import {
   createDrizzleRateLimitStore,
   type RateLimitPolicy,
 } from "@/lib/security/rate-limit";
-import { executeChatTurn, type ChatStreamEvent } from "@/lib/ai/streaming/orchestrator";
+import { chatSseResponse } from "@/lib/ai/streaming/sse-response";
 import { IDEMPOTENCY_KEY_MAX, IDEMPOTENCY_KEY_MIN, chatRequestSchema } from "@/lib/validation/chat";
-import { ResourceNotFoundError } from "@/lib/auth/guards";
 
 /**
  * POST /api/chat — SSE streaming chat turn (MN-P04-006/007).
@@ -27,10 +26,6 @@ import { ResourceNotFoundError } from "@/lib/auth/guards";
  */
 
 const CHAT_RATE_LIMIT: RateLimitPolicy = { bucket: "chat", limit: 20, windowSeconds: 60 };
-
-function encodeEvent(event: ChatStreamEvent): string {
-  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
-}
 
 export async function POST(request: Request) {
   try {
@@ -71,86 +66,22 @@ export async function POST(request: Request) {
     // Best-effort stale-stream reconciliation (MN-P04-007).
     await reconcileStaleStreamingMessages(getDb(), 5).catch(() => 0);
 
-    const abortController = new AbortController();
-    const onClientAbort = () => abortController.abort();
-    if (request.signal.aborted) abortController.abort();
-    else request.signal.addEventListener("abort", onClientAbort, { once: true });
-
-    const encoder = new TextEncoder();
-    let closed = false;
-
-    const stream = new ReadableStream<Uint8Array>({
-      async start(controller) {
-        const emit = (event: ChatStreamEvent) => {
-          if (closed) return;
-          try {
-            controller.enqueue(encoder.encode(encodeEvent(event)));
-          } catch {
-            closed = true;
-          }
-        };
-
-        try {
-          await executeChatTurn(
-            getDb(),
-            {
-              userId: user.id,
-              conversationId: input.conversationId,
-              content: input.content,
-              mode: input.mode,
-              modelId: input.modelId ?? null,
-              providerSlug: input.providerSlug ?? null,
-              modelKey: input.modelKey ?? null,
-              idempotencyKey,
-              requestId: crypto.randomUUID(),
-            },
-            abortController.signal,
-            emit,
-          );
-        } catch (error) {
-          if (error instanceof ResourceNotFoundError) {
-            emit({
-              type: "error",
-              assistantMessageId: null,
-              code: "NOT_FOUND",
-              message: "Resource not found.",
-              retryable: false,
-            });
-          } else {
-            console.error("Chat stream error", error instanceof Error ? error.name : "unknown");
-            emit({
-              type: "error",
-              assistantMessageId: null,
-              code: "INTERNAL_ERROR",
-              message: "Something went wrong while generating the response.",
-              retryable: true,
-            });
-          }
-          emit({ type: "done", assistantMessageId: null, status: "failed" });
-        } finally {
-          closed = true;
-          try {
-            controller.close();
-          } catch {
-            // Already closed by the client disconnect path.
-          }
-          request.signal.removeEventListener("abort", onClientAbort);
-        }
+    return await chatSseResponse({
+      db: getDb(),
+      userId: user.id,
+      input: {
+        userId: user.id,
+        conversationId: input.conversationId,
+        content: input.content,
+        mode: input.mode,
+        modelId: input.modelId ?? null,
+        providerSlug: input.providerSlug ?? null,
+        modelKey: input.modelKey ?? null,
+        idempotencyKey,
+        requestId: crypto.randomUUID(),
       },
-      cancel() {
-        closed = true;
-        abortController.abort();
-      },
-    });
-
-    return new Response(stream, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-store",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
+      signal: request.signal,
+      preflight: async () => undefined,
     });
   } catch (error) {
     return handleApiError(error);

@@ -316,6 +316,39 @@ Final re-validation highlights:
 - Live DB verification backlog unchanged (MN-P01-007/008, MN-P02-008/009 BLOCKED; all Phase 02–04 REVIEW tasks await clean-database + authenticated evidence).
 - Owner merges `feat/phase-04-ai-gateway` into `master` later. Preserve untracked `docs/gpt-plan.md`.
 
+---
+
+## Session 2026-12-10 — Phase 05 Context and Advanced Chat
+
+- **Date/time:** 2026-12-10 ≈09:12–09:58 UTC
+- **Agent/model:** OpenCode coding agent using Muse Ember 1.1 Free
+- **Phase:** Phase 05 — Context and Advanced Chat (branch `feat/phase-05-context-advanced`)
+- **Task IDs:** `MN-P05-001`…`MN-P05-008` (all REVIEW, code-first per ADR-021)
+
+### Work Performed (per task, per-task commits)
+
+- MN-P05-001 (`d1a223a`): contiguous-suffix context selection, `resolveContextLimits` clamping, boundary/determinism tests.
+- MN-P05-002 (`231061f`): `context.truncated` SSE event + banner, `POST .../context/reset` (active leaf only, history preserved).
+- MN-P05-003 (`5147b33`): opt-in local extractive summarization (default off, zero provider cost), `conversation_summaries` + `summarizationEnabled` migration `0005`, summaries endpoint, builder/orchestrator integration, settings toggle + UI button.
+- MN-P05-004 (`19b5e79`): branching helpers/API (`POST .../branches`, active-leaf in messages responses) + sibling switcher UI for mock and real workspaces.
+- MN-P05-005 (`d7aea13`): orchestrator existing-user mode, shared SSE helper, `POST /api/messages/[id]/edit` and `/regenerate` (append-only branches, idempotent), Edit/Regenerate UI with inline editor.
+- MN-P05-006 (`765a7ae`): Markdown (active branch) / JSON (complete tree) export service + ownership-enforced route + download UI.
+- MN-P05-007 (`cf358fe`): pure retry policy, Retry labeling for failed/interrupted replies, stale-stream reconciliation on messages GET.
+- MN-P05-008 (gate commit): full-suite run + docs.
+
+### Tests Executed (actual results)
+
+- `pnpm format:check` pass (after LF normalization; no content churn), `pnpm lint` 0, `pnpm typecheck` 0.
+- `pnpm test` — 122/122 passed. `pnpm test:integration` — 1 skipped (no DB). `pnpm build` — passed (all Phase 05 routes). `pnpm test:e2e` — 3/3 passed.
+- Live DB continuity (refresh/restart/model-change) and authenticated branching/edit/export — NOT RUN (ADR-021); tasks remain REVIEW.
+
+### Remaining Work
+
+- Phase 06 (`MN-P06-001…`) on `feat/phase-06-settings-usage`.
+- Live DB verification backlog unchanged (MN-P01-007/008, MN-P02-008/009 BLOCKED).
+- Owner merges `feat/phase-05-context-advanced` into `master` later. Preserve untracked `docs/gpt-plan.md`.
+
+
 
 
 
