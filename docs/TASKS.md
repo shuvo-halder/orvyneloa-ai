@@ -481,10 +481,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add light/dark/system theme, focus states, keyboard shortcuts, reduced motion, and accessibility improvements.
 - **Acceptance criteria:** Theme persists; focus visible; shortcuts do not fire while typing; accessible dialogs/menus.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** ThemeProvider (system/light/dark, localStorage persistence, OS-change listener, external-store implementation) with header cycle toggle (Sun/Moon/Monitor + descriptive labels); visible `:focus-visible` rings and `prefers-reduced-motion` handling from MN-P01-003 globals. Keyboard: Ctrl/Cmd+K focuses the visible conversation search (duplicate-ID bug between desktop/mobile sidebars found and fixed via `searchInputId` + `data-conversation-search`), Ctrl/Cmd+Shift+O creates a new chat but is suppressed while typing in inputs/textareas/contentEditable, Escape closes the mobile drawer (which auto-focuses search on open). Actual runs: lint/typecheck exit 0, 54 unit tests pass, build passes. Full keyboard/screen-reader checks in an authenticated browser session remain pending a database (ADR-021).
 - **Related files:** theme provider, chat shell, UI components
 
 ## MN-P03-007 — Implement Minimal Mock Chat Persistence Path

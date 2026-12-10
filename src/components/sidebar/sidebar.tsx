@@ -34,9 +34,15 @@ interface SidebarProps {
   activeConversationId?: string | null;
   collapsed?: boolean;
   onNavigate?: () => void;
+  searchInputId?: string;
 }
 
-export function Sidebar({ activeConversationId, collapsed = false, onNavigate }: SidebarProps) {
+export function Sidebar({
+  activeConversationId,
+  collapsed = false,
+  onNavigate,
+  searchInputId = "conversation-search",
+}: SidebarProps) {
   const router = useRouter();
   const { state, ready, update } = useMockStore();
   const [query, setQuery] = useState("");
@@ -102,11 +108,13 @@ export function Sidebar({ activeConversationId, collapsed = false, onNavigate }:
             aria-hidden
             className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
           />
-          <label htmlFor="conversation-search" className="sr-only">
+          <label htmlFor={searchInputId} className="sr-only">
             Search conversations
           </label>
           <input
-            id="conversation-search"
+            id={searchInputId}
+            data-conversation-search
+            aria-keyshortcuts="Control+K Meta+K"
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}

@@ -1,12 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Menu, Monitor, Moon, PanelLeft, Sun, X } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Sidebar } from "@/components/sidebar/sidebar";
-import { MOCK_MODELS } from "@/lib/chat/mock-store";
-import { MockStoreProvider } from "@/lib/chat/use-mock-store";
+import { MOCK_MODELS, createMockConversation } from "@/lib/chat/mock-store";
+import { MockStoreProvider, useMockStore } from "@/lib/chat/use-mock-store";
 import { useTheme, type ThemePreference } from "@/lib/theme/theme-provider";
 import { cn } from "@/lib/utils";
 
@@ -44,29 +45,78 @@ interface WorkspaceShellProps {
   headerTitle?: string;
 }
 
+function focusConversationSearch() {
+  const inputs = Array.from(
+    document.querySelectorAll<HTMLInputElement>("[data-conversation-search]"),
+  );
+  const visible = inputs.find((input) => input.offsetParent !== null) ?? inputs[0];
+  visible?.focus();
+  visible?.select();
+}
+
+function isTypingTarget(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null;
+  if (!target) return false;
+  return (
+    target.tagName === "INPUT" ||
+    target.tagName === "TEXTAREA" ||
+    target.tagName === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
 function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceShellProps) {
+  const router = useRouter();
+  const { update } = useMockStore();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [modelId, setModelId] = useState<string>("mock-fast");
 
   useEffect(() => {
+    if (mobileOpen) {
+      const t = window.setTimeout(focusConversationSearch, 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [mobileOpen]);
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       const isMod = event.ctrlKey || event.metaKey;
+
       if (isMod && event.key.toLowerCase() === "k") {
-        const search = document.getElementById("conversation-search");
-        if (search) {
-          event.preventDefault();
+        event.preventDefault();
+        if (window.innerWidth < 768) {
           setMobileOpen(true);
-          search.focus();
+          window.setTimeout(focusConversationSearch, 0);
+        } else {
+          focusConversationSearch();
         }
+        return;
       }
+
+      if (isMod && event.shiftKey && event.key.toLowerCase() === "o") {
+        if (isTypingTarget(event)) return;
+        event.preventDefault();
+        let newId = "";
+        update((current) => {
+          const { state: next, conversation } = createMockConversation(current);
+          newId = conversation.id;
+          return next;
+        });
+        setMobileOpen(false);
+        queueMicrotask(() => {
+          if (newId) router.push(`/c/${newId}`);
+        });
+        return;
+      }
+
       if (event.key === "Escape") {
         setMobileOpen(false);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [router, update]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
@@ -110,6 +160,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             <div className="h-[calc(100%-3.5rem)]">
               <Sidebar
                 activeConversationId={activeConversationId}
+                searchInputId="conversation-search-mobile"
                 onNavigate={() => setMobileOpen(false)}
               />
             </div>
