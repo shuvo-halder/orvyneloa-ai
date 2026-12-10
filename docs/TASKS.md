@@ -746,10 +746,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P1
 - **Depends on:** MN-P06-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add bounded system prompt, context limit, output limit, and reset controls.
 - **Acceptance criteria:** Limits safe per model; unsupported parameters hidden; reset preserves history; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** General settings page gained a Prompt and limits section: system-prompt textarea (8000-char cap with counter, empty saves as null), context-token limit (256–1,000,000) and max-output (1–32,768) number inputs (empty = model default), Save limits, and a confirmed Reset that nulls all three user values without touching conversation history. Settings schema bounds are unit-tested (MN-P06-001) and the orchestrator clamps effective values to the selected model's hard limits via `resolveContextLimits` (MN-P05-001), reserving output + safety margin. Provider-specific parameters (e.g. temperature) are intentionally not exposed; the UI states this. Lint/typecheck/build pass. Live persistence pending a DB (ADR-021).
 - **Related files:** settings UI/API, context config, tests
 
 ## MN-P06-005 — Implement Usage Overview and Quota Error Handling

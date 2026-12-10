@@ -33,6 +33,9 @@ export default function GeneralSettingsPage() {
   const { setTheme } = useTheme();
   const [settings, setSettings] = useState<SettingsResponse | null>(null);
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [promptDraft, setPromptDraft] = useState("");
+  const [contextDraft, setContextDraft] = useState("");
+  const [outputDraft, setOutputDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -46,6 +49,9 @@ export default function GeneralSettingsPage() {
       if (!settingsRes.ok) throw new Error("settings unavailable");
       const data = (await settingsRes.json()) as SettingsResponse;
       setSettings(data);
+      setPromptDraft(data.systemPrompt ?? "");
+      setContextDraft(data.contextTokenLimit ? String(data.contextTokenLimit) : "");
+      setOutputDraft(data.maxOutputTokens ? String(data.maxOutputTokens) : "");
       setTheme(data.theme);
       if (modelsRes.ok) {
         const modelsData = (await modelsRes.json()) as { items: ModelOption[] };
@@ -170,6 +176,118 @@ export default function GeneralSettingsPage() {
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="context-heading"
+        className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4"
+      >
+        <h2 id="context-heading" className="text-base font-medium">
+          Prompt and limits
+        </h2>
+
+        <div className="flex flex-col gap-2">
+          <label htmlFor="system-prompt" className="text-sm font-medium">
+            System prompt (applies unless a conversation overrides it)
+          </label>
+          <textarea
+            id="system-prompt"
+            value={promptDraft}
+            disabled={!settings || saving}
+            onChange={(event) => setPromptDraft(event.target.value)}
+            rows={4}
+            maxLength={8000}
+            placeholder="You are a helpful assistant…"
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          />
+          <p className="text-xs text-muted-foreground">
+            {promptDraft.length}/8000 characters. Sent only to the selected provider for new turns.
+          </p>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!settings || saving}
+              onClick={() => void patch({ systemPrompt: promptDraft.trim() ? promptDraft : null })}
+            >
+              Save system prompt
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-4">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="context-limit" className="text-sm font-medium">
+              Context token limit
+            </label>
+            <input
+              id="context-limit"
+              type="number"
+              min={256}
+              max={1000000}
+              value={contextDraft}
+              disabled={!settings || saving}
+              onChange={(event) => setContextDraft(event.target.value)}
+              placeholder="Model default"
+              className="h-10 w-44 rounded-md border border-input bg-background px-2 text-sm"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="output-limit" className="text-sm font-medium">
+              Max output tokens
+            </label>
+            <input
+              id="output-limit"
+              type="number"
+              min={1}
+              max={32768}
+              value={outputDraft}
+              disabled={!settings || saving}
+              onChange={(event) => setOutputDraft(event.target.value)}
+              placeholder="Model default"
+              className="h-10 w-44 rounded-md border border-input bg-background px-2 text-sm"
+            />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Values are clamped to the selected model&apos;s limits at request time (with output and
+          safety margins reserved). Provider-specific parameters such as temperature are not exposed
+          because support varies by provider.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!settings || saving}
+            onClick={() =>
+              void patch({
+                contextTokenLimit: contextDraft.trim() ? Number(contextDraft) : null,
+                maxOutputTokens: outputDraft.trim() ? Number(outputDraft) : null,
+              })
+            }
+          >
+            Save limits
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={!settings || saving}
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Reset system prompt and limits to defaults? Conversation history is not affected.",
+                )
+              ) {
+                setPromptDraft("");
+                setContextDraft("");
+                setOutputDraft("");
+                void patch({ systemPrompt: null, contextTokenLimit: null, maxOutputTokens: null });
+              }
+            }}
+          >
+            Reset prompt and limits
+          </Button>
         </div>
       </section>
 
