@@ -595,10 +595,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-005, MN-P04-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement manual/auto selection, eligibility reasons, provider consent, free-only indicators, and fallback settings UI foundation.
 - **Acceptance criteria:** Ineligible models disabled with reason; consent recorded; no silent fallback; provider identity visible.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** New APIs: `GET /api/models` (registry catalog with server-evaluated eligibility reasons, consent state, freeOnly), `GET /api/providers`, `POST|DELETE /api/providers/[id]/consent` (slug-keyed; seeds the DB catalog row from the registry, upserts/revokes `provider_consents`), `GET/PATCH /api/settings` (freeOnly/fallbackEnabled upsert; full settings UI remains MN-P06-001). UI: `ModelSelector` in the shell header fetches the catalog (labels show provider + ineligibility reasons, ineligible options disabled, selection persisted to localStorage, mock fallback labeled when the API is unavailable); `/settings/providers` page lists providers with grant/revoke consent, a free-only toggle (confirmation before disabling), and a fallback toggle explaining pre-stream-only/no-quota-bypass rules. `ChatWorkspace` now uses the real SSE path for database conversations (optimistic temps reconciled by `message.created`, delta appends, stop aborts) while `mock-*` conversations keep the Phase 03 preview path. SSE/selection parsing is unit-tested (5 tests). Actual runs: lint/typecheck exit 0 (fetch-effect lint handled with justified disables after removing synchronous setState), 94 unit tests pass, build passes with all new routes. Browser verification against a live DB/auth session pending (ADR-021).
 - **Related files:** `src/components/chat/`, settings components, provider APIs
 
 ## MN-P04-009 — Implement Usage Logging and Gateway Test Gate

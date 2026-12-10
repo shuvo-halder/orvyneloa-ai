@@ -8,9 +8,17 @@ import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { MessageList } from "@/components/chat/message-list";
 import { appendMockMessage, updateMockMessage, type MockMessage } from "@/lib/chat/mock-store";
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
+import { parseSseChunk, readModelSelection } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
-export function ChatWorkspace({ conversationId }: { conversationId: string }) {
+/**
+ * Hybrid Phase 04 workspace:
+ * - `mock-*` conversations use the Phase 03 localStorage preview path
+ *   (ADR-019; removed once the gateway path is the only path).
+ * - All other (database) conversations use POST /api/chat SSE.
+ */
+
+function MockChatWorkspace({ conversationId }: { conversationId: string }) {
   const { state, ready, update } = useMockStore();
   const conversation = state.conversations.find((c) => c.id === conversationId);
 
@@ -106,10 +114,6 @@ export function ChatWorkspace({ conversationId }: { conversationId: string }) {
     }, 60);
   }
 
-  function handleStop() {
-    stopTimer("cancelled");
-  }
-
   if (!ready) {
     return <MessageList messages={[]} loading />;
   }
@@ -144,9 +148,225 @@ export function ChatWorkspace({ conversationId }: { conversationId: string }) {
       <Composer
         onSend={handleSend}
         streaming={streamingId !== null}
-        onStop={handleStop}
+        onStop={() => stopTimer("cancelled")}
         placeholder="Message ModelNest (mock)…"
       />
     </div>
   );
+}
+
+interface ApiMessage {
+  id: string;
+  parentMessageId: string | null;
+  role: "user" | "assistant" | "system";
+  content: string;
+  status: MockMessage["status"];
+  providerSlug: string | null;
+  modelKey: string | null;
+  createdAt: string;
+}
+
+function RealChatWorkspace({ conversationId }: { conversationId: string }) {
+  const [messages, setMessages] = useState<MockMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [streaming, setStreaming] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const response = await fetch(
+        `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
+      );
+      if (!response.ok) throw new Error("load failed");
+      const data = (await response.json()) as { items: ApiMessage[] };
+      setError(null);
+      setMessages(
+        data.items.map((m) => ({
+          id: m.id,
+          parentId: m.parentMessageId,
+          role: m.role,
+          content: m.content,
+          status: m.status,
+          providerSlug: m.providerSlug,
+          modelKey: m.modelKey,
+          createdAt: Date.parse(m.createdAt) || Date.now(),
+        })),
+      );
+    } catch {
+      setError("Could not load this conversation. The database may be unavailable.");
+    } finally {
+      setLoading(false);
+    }
+  }, [conversationId]);
+
+  useEffect(() => {
+    // Mount-time fetch of persisted messages (external system sync);
+    // state updates occur after the response resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+
+  async function handleSend(content: string) {
+    if (streaming) return;
+    const selection = readModelSelection();
+    const tempUserId = `tmp-${crypto.randomUUID()}`;
+    const tempAssistantId = `tmp-${crypto.randomUUID()}`;
+    let assistantId = tempAssistantId;
+
+    setError(null);
+    setMessages((current) => [
+      ...current,
+      {
+        id: tempUserId,
+        parentId: current.at(-1)?.id ?? null,
+        role: "user",
+        content,
+        status: "completed",
+        providerSlug: null,
+        modelKey: null,
+        createdAt: Date.now(),
+      },
+      {
+        id: tempAssistantId,
+        parentId: tempUserId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        providerSlug: selection.providerSlug ?? "mock",
+        modelKey: selection.modelKey ?? "mock-fast",
+        createdAt: Date.now(),
+      },
+    ]);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStreaming(true);
+
+    const patchAssistant = (patch: Partial<MockMessage>) => {
+      setMessages((current) => current.map((m) => (m.id === assistantId ? { ...m, ...patch } : m)));
+    };
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          conversationId,
+          content,
+          mode: selection.mode,
+          ...(selection.mode === "manual"
+            ? { providerSlug: selection.providerSlug, modelKey: selection.modelKey }
+            : {}),
+        }),
+        signal: controller.signal,
+      });
+
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!response.ok || !contentType.includes("text/event-stream")) {
+        let message = "Could not start generation. The server may be unavailable.";
+        try {
+          const data = (await response.json()) as { error?: { message?: string } };
+          if (data?.error?.message) message = data.error.message;
+        } catch {
+          // Keep the generic message.
+        }
+        patchAssistant({ status: "failed" });
+        setError(message);
+        return;
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("stream unavailable");
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const { events, rest } = parseSseChunk(buffer);
+        buffer = rest;
+
+        for (const raw of events) {
+          let payload: Record<string, unknown> = {};
+          try {
+            payload = JSON.parse(raw.data) as Record<string, unknown>;
+          } catch {
+            continue;
+          }
+
+          if (raw.event === "message.created" && typeof payload.assistantMessageId === "string") {
+            const realId = payload.assistantMessageId;
+            setMessages((current) =>
+              current.map((m) => (m.id === tempAssistantId ? { ...m, id: realId } : m)),
+            );
+            assistantId = realId;
+          } else if (raw.event === "delta" && typeof payload.text === "string") {
+            const delta = payload.text;
+            setMessages((current) =>
+              current.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
+            );
+          } else if (raw.event === "error") {
+            setError(typeof payload.message === "string" ? payload.message : "Generation failed.");
+          } else if (raw.event === "done") {
+            const status = payload.status;
+            if (
+              status === "completed" ||
+              status === "cancelled" ||
+              status === "interrupted" ||
+              status === "failed"
+            ) {
+              patchAssistant({ status });
+            }
+          }
+        }
+      }
+    } catch {
+      if (controller.signal.aborted) {
+        patchAssistant({ status: "cancelled" });
+      } else {
+        patchAssistant({ status: "failed" });
+        setError("Generation was interrupted. Please retry.");
+      }
+    } finally {
+      setStreaming(false);
+      abortRef.current = null;
+    }
+  }
+
+  function handleStop() {
+    abortRef.current?.abort();
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <MessageList
+        messages={messages}
+        loading={loading}
+        error={error}
+        onRetry={() => {
+          setLoading(true);
+          void load();
+        }}
+        renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
+      />
+      <Composer
+        onSend={handleSend}
+        streaming={streaming}
+        onStop={handleStop}
+        placeholder="Message Orvyneloa…"
+      />
+    </div>
+  );
+}
+
+export function ChatWorkspace({ conversationId }: { conversationId: string }) {
+  if (conversationId.startsWith("mock-")) {
+    return <MockChatWorkspace conversationId={conversationId} />;
+  }
+  return <RealChatWorkspace conversationId={conversationId} />;
 }
