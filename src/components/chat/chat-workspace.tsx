@@ -1,24 +1,121 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Composer } from "@/components/chat/composer";
+import { MessageList } from "@/components/chat/message-list";
+import { appendMockMessage, updateMockMessage, type MockMessage } from "@/lib/chat/mock-store";
+import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
 export function ChatWorkspace({ conversationId }: { conversationId: string }) {
-  const { state, ready } = useMockStore();
+  const { state, ready, update } = useMockStore();
   const conversation = state.conversations.find((c) => c.id === conversationId);
 
+  const [streamingId, setStreamingId] = useState<string | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const chunksRef = useRef<string[]>([]);
+  const indexRef = useRef(0);
+
+  const stopTimer = useCallback(
+    (finalStatus: MockMessage["status"]) => {
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      if (streamingId) {
+        update((current) =>
+          updateMockMessage(current, conversationId, streamingId, { status: finalStatus }),
+        );
+        setStreamingId(null);
+      }
+    },
+    [conversationId, streamingId, update],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, []);
+
+  function handleSend(content: string) {
+    if (!conversation || streamingId) return;
+
+    const parentMessage = conversation.messages[conversation.messages.length - 1] ?? null;
+
+    let userMessageId = "";
+    let assistantMessageId = "";
+    update((current) => {
+      const withUser = appendMockMessage(current, conversationId, {
+        parentId: parentMessage?.id ?? null,
+        role: "user",
+        content,
+        status: "completed",
+        providerSlug: null,
+        modelKey: null,
+      });
+      userMessageId = withUser.message.id;
+
+      const withAssistant = appendMockMessage(withUser.state, conversationId, {
+        parentId: userMessageId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        providerSlug: "mock",
+        modelKey: "mock-fast",
+      });
+      assistantMessageId = withAssistant.message.id;
+      return withAssistant.state;
+    });
+
+    chunksRef.current = chunkText(mockReplyFor(content), 6);
+    indexRef.current = 0;
+    setStreamingId(assistantMessageId);
+
+    timerRef.current = window.setInterval(() => {
+      const chunks = chunksRef.current;
+      const idx = indexRef.current;
+      if (idx >= chunks.length) {
+        if (timerRef.current !== null) {
+          window.clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
+        update((current) =>
+          updateMockMessage(current, conversationId, assistantMessageId, {
+            status: "completed",
+          }),
+        );
+        setStreamingId(null);
+        return;
+      }
+
+      indexRef.current = idx + 1;
+      const partial = chunks.slice(0, idx + 1).join("");
+      update((current) =>
+        updateMockMessage(current, conversationId, assistantMessageId, {
+          content: partial,
+          status: "streaming",
+        }),
+      );
+    }, 60);
+  }
+
+  function handleStop() {
+    stopTimer("cancelled");
+  }
+
   if (!ready) {
-    return (
-      <div className="mx-auto w-full max-w-3xl px-4 py-8" aria-busy="true">
-        <p className="text-sm text-muted-foreground">Loading conversation…</p>
-      </div>
-    );
+    return <MessageList messages={[]} loading />;
   }
 
   if (!conversation) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col items-start gap-3 px-4 py-8">
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col items-start justify-center gap-3 px-4 py-8">
         <h2 className="text-lg font-medium">Conversation not found</h2>
         <p className="text-sm text-muted-foreground">
           This mock conversation does not exist in this browser.
@@ -31,39 +128,21 @@ export function ChatWorkspace({ conversationId }: { conversationId: string }) {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-4 py-6">
-      <p className="mb-4 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground" role="note">
-        Mock data — development preview. Messages stay in this browser (localStorage) until the
-        server gateway path is enabled.
+    <div className="flex h-full flex-col">
+      <p
+        role="note"
+        className="mx-auto mt-3 w-[min(100%-2rem,48rem)] rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground"
+      >
+        Mock data — development preview. Messages stay in this browser (localStorage); the server
+        gateway replaces this path in Phase 04.
       </p>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {conversation.messages.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
-            No messages yet. Start the conversation below.
-          </p>
-        ) : (
-          <ol className="flex flex-col gap-4">
-            {conversation.messages.map((message) => (
-              <li key={message.id} className={message.role === "user" ? "self-end" : "self-start"}>
-                <article
-                  className={
-                    message.role === "user"
-                      ? "max-w-xl rounded-2xl bg-primary px-4 py-3 text-primary-foreground"
-                      : "max-w-xl rounded-2xl bg-muted px-4 py-3 text-foreground"
-                  }
-                >
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</p>
-                  <p className="mt-2 text-xs opacity-70">
-                    {message.role === "assistant"
-                      ? `${message.providerSlug ?? "mock"} · ${message.modelKey ?? "mock"}`
-                      : "You"}
-                  </p>
-                </article>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      <MessageList messages={conversation.messages} />
+      <Composer
+        onSend={handleSend}
+        streaming={streamingId !== null}
+        onStop={handleStop}
+        placeholder="Message ModelNest (mock)…"
+      />
     </div>
   );
 }

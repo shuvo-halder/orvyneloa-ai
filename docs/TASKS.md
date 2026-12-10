@@ -459,10 +459,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-003, MN-P02-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build multiline composer, message rendering shell, empty/loading/error/interrupted states, and scroll behavior.
 - **Acceptance criteria:** Enter/Shift+Enter behavior; disabled reasons; stop control placeholder; accessible labels; mobile usability.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `Composer` (`src/components/chat/composer.tsx`): auto-resize textarea (max 200px), Enter sends / Shift+Enter newline via pure unit-tested `shouldSendMessageOnKeyDown`, send button disabled with reason text, stop button replaces send while streaming. `MessageList` (`src/components/chat/message-list.tsx`): loading skeletons, empty state, error banner with optional retry, cancelled/interrupted/failed notices, streaming indicator, copy-response button, near-bottom autoscroll + scroll-to-bottom control, aria-live region. `ChatWorkspace` wires send → mock streaming reply (interval chunks, stop finalizes as cancelled preserving partial content). Actual runs: lint (one unused eslint-disable directive found and removed), typecheck, 48 unit tests (incl. composer keydown + mock chunking), build all pass. Authenticated browser verification pending a database (ADR-021).
 - **Related files:** `src/components/chat/`, composer components
 
 ## MN-P03-005 — Implement Safe Markdown and Shiki Code Blocks
