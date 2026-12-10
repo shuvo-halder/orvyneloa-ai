@@ -573,10 +573,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-002, MN-P04-003, MN-P04-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement `/api/chat` SSE, user/assistant persistence, idempotency, partial checkpoints, and terminal states.
 - **Acceptance criteria:** Lifecycle correct; duplicate submission safe; no incomplete `completed`; provider/model recorded; integration tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/streaming/orchestrator.ts` + `src/app/api/chat/route.ts`: auth/origin/chat-rate-limit/idempotency-key validation, ownership preflight (404 JSON before SSE), user message persisted before inference, idempotency-key dedupe returning the existing turn without a second provider call, assistant record created pending→streaming before streaming, context built from the active branch only, partial content checkpointed (≥400 chars or ≥1s), terminal finalize via enforced lifecycle transitions (incomplete streams end interrupted/failed/cancelled, never completed), actual provider/model attribution stored on the message, and SSE events (`message.created`, `assistant.started`, `delta`, `usage`, `error`, `done`) with `X-Accel-Buffering: no`. Supporting modules: context builder + conservative estimator, streaming runner with idle-timeout/cancellation. Actual runs: lint/typecheck exit 0, build passed with `/api/chat` dynamic; unit tests for context/runner pass. Full suite: 88/89 in parallel — the auth-config import test timed out at 30s under worker contention on this low-end PC and passes alone and with a widened 60s timeout; no assertion was changed. End-to-end DB-backed chat flow pending a database (ADR-021).
 - **Related files:** `src/lib/ai/streaming/`, `src/app/api/chat/`, tests
 
 ## MN-P04-007 — Implement Cancellation, Timeouts, and Interrupted Recovery

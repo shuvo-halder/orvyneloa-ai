@@ -1,0 +1,605 @@
+import { and, eq } from "drizzle-orm";
+
+import { buildContext, ContextTooLargeError } from "@/lib/ai/context/context-builder";
+import { estimateTokens } from "@/lib/ai/context/token-estimator";
+import { mockProvider } from "@/lib/ai/providers/mock";
+import { createOpenAICompatibleAdapter } from "@/lib/ai/providers/openai-compatible";
+import type {
+  ModelDefinition,
+  ProviderAdapter,
+  ProviderDefinition,
+  ProviderMessage,
+  ProviderUsage,
+} from "@/lib/ai/providers/types";
+import { evaluateEligibility } from "@/lib/ai/router/eligibility";
+import {
+  MODELS,
+  getModelById,
+  getModelByKey,
+  getProviderBySlug,
+} from "@/lib/ai/router/registry";
+import { consumeProviderStream, type StreamOutcome } from "./runner";
+import { ResourceNotFoundError } from "@/lib/auth/guards";
+import type { Db } from "@/lib/db/client";
+import { getOwnedConversation } from "@/lib/db/repositories/conversations";
+import {
+  createAssistantMessage,
+  createUserMessage,
+  findAssistantReplyForUserMessage,
+  findUserMessageByIdempotencyKey,
+  getActiveBranchMessages,
+  transitionAssistantMessage,
+  updateAssistantContent,
+  type MessageRow,
+} from "@/lib/db/repositories/messages";
+import { insertUsageLog } from "@/lib/db/repositories/usage";
+import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
+import { parseServerEnv } from "@/lib/validation/env";
+
+/**
+ * Chat orchestrator (MN-P04-006/007).
+ *
+ * One turn: verify ownership → idempotency → persist user message →
+ * resolve + eligibility-check the model → create assistant record →
+ * stream with partial persistence → finalize + usage log. Fallback
+ * happens only before the first delta, only when enabled by the user,
+ * only to a consented eligible provider, and never to bypass quotas.
+ */
+
+export class OrchestratorError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.name = "OrchestratorError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface ChatTurnInput {
+  userId: string;
+  conversationId: string;
+  content: string;
+  mode: "manual" | "auto";
+  modelId?: string | null;
+  providerSlug?: string | null;
+  modelKey?: string | null;
+  idempotencyKey: string;
+  requestId: string;
+}
+
+export type ChatStreamEvent =
+  | {
+      type: "message.created";
+      conversationId: string;
+      userMessageId: string;
+      assistantMessageId: string | null;
+    }
+  | {
+      type: "assistant.started";
+      assistantMessageId: string;
+      provider: string;
+      model: string;
+    }
+  | { type: "delta"; assistantMessageId: string; text: string }
+  | { type: "usage"; assistantMessageId: string; usage: ProviderUsage }
+  | {
+      type: "done";
+      assistantMessageId: string | null;
+      status: "completed" | "cancelled" | "interrupted" | "failed";
+    }
+  | {
+      type: "error";
+      assistantMessageId: string | null;
+      code: string;
+      message: string;
+      retryable: boolean;
+    };
+
+export type EmitChatEvent = (event: ChatStreamEvent) => void | Promise<void>;
+
+interface ResolvedTarget {
+  definition: ModelDefinition;
+  provider: ProviderDefinition;
+  providerDbId: string | null;
+  modelDbId: string | null;
+  consented: boolean;
+}
+
+interface DbModelRow {
+  model: typeof aiModels.$inferSelect;
+  slug: string;
+  displayName: string;
+}
+
+function definitionFromDbRow(row: DbModelRow): ModelDefinition {
+  const numeric = (v: string | null) => v;
+  return {
+    id: row.model.id,
+    providerSlug: row.slug,
+    modelKey: row.model.modelKey,
+    displayName: row.model.displayName,
+    contextWindow: row.model.contextWindow,
+    maxOutputTokens: row.model.maxOutputTokens,
+    capabilities: Array.isArray(row.model.capabilities)
+      ? (row.model.capabilities as string[])
+      : ["streaming", "text"],
+    isEnabled: row.model.isEnabled,
+    freeEligible: row.model.freeEligible,
+    pricingStatus: row.model.pricingStatus,
+    inputPricePerMillion: numeric(row.model.inputPricePerMillion),
+    outputPricePerMillion: numeric(row.model.outputPricePerMillion),
+    pricingVerifiedAt: row.model.pricingVerifiedAt?.toISOString() ?? null,
+  };
+}
+
+async function loadDbModels(db: Db): Promise<DbModelRow[]> {
+  const rows = await db
+    .select({ model: aiModels, slug: aiProviders.slug, displayName: aiProviders.displayName })
+    .from(aiModels)
+    .innerJoin(aiProviders, eq(aiModels.providerId, aiProviders.id));
+  return rows;
+}
+
+async function hasConsent(db: Db, userId: string, providerSlug: string): Promise<boolean> {
+  const [provider] = await db
+    .select({ id: aiProviders.id })
+    .from(aiProviders)
+    .where(eq(aiProviders.slug, providerSlug))
+    .limit(1);
+  if (!provider) return false;
+
+  const [consent] = await db
+    .select({ revokedAt: providerConsents.revokedAt })
+    .from(providerConsents)
+    .where(and(eq(providerConsents.userId, userId), eq(providerConsents.providerId, provider.id)))
+    .limit(1);
+
+  return Boolean(consent && consent.revokedAt === null);
+}
+
+function toTarget(
+  definition: ModelDefinition,
+  dbRow: DbModelRow | undefined,
+  consented: boolean,
+): ResolvedTarget | null {
+  const provider = getProviderBySlug(definition.providerSlug);
+  if (!provider) return null;
+  return {
+    definition,
+    provider,
+    providerDbId: dbRow ? dbRow.model.providerId : null,
+    modelDbId: dbRow?.model.id ?? null,
+    consented,
+  };
+}
+
+async function resolveTarget(
+  db: Db,
+  userId: string,
+  input: ChatTurnInput,
+  conversation: Awaited<ReturnType<typeof getOwnedConversation>>,
+): Promise<ResolvedTarget | null> {
+  interface Candidate {
+    definition: ModelDefinition;
+    dbRow?: DbModelRow;
+  }
+
+  const dbModels = await loadDbModels(db).catch(() => [] as DbModelRow[]);
+  const byUuid = new Map(dbModels.map((r) => [r.model.id, r] as const));
+
+  if (input.mode === "manual") {
+    // Explicit modelId (DB uuid) wins; then providerSlug+modelKey; then
+    // the conversation's selected model; finally the mock default for
+    // unseeded development databases (documented dev fallback, ADR-019).
+    if (input.modelId) {
+      const row = byUuid.get(input.modelId);
+      if (!row) return null;
+      const definition = definitionFromDbRow(row);
+      return toTarget(definition, row, await hasConsent(db, userId, row.slug));
+    }
+
+    if (input.providerSlug && input.modelKey) {
+      const definition = getModelByKey(input.providerSlug, input.modelKey);
+      if (!definition) return null;
+      const row = dbModels.find(
+        (r) => r.slug === input.providerSlug && r.model.modelKey === input.modelKey,
+      );
+      return toTarget(definition, row, await hasConsent(db, userId, definition.providerSlug));
+    }
+
+    if (conversation?.selectedModelId) {
+      const row = byUuid.get(conversation.selectedModelId);
+      if (row) {
+        const definition = definitionFromDbRow(row);
+        return toTarget(definition, row, await hasConsent(db, userId, row.slug));
+      }
+      // Selected DB model was deleted: fall through to mock default only
+      // when the caller did not explicitly pick a model (handled above).
+    }
+
+    const fallback = getModelById("mock-fast");
+    return fallback ? toTarget(fallback, undefined, true) : null;
+  }
+
+  // Auto mode: DB catalog when seeded, otherwise registry constants.
+  const candidates: Candidate[] =
+    dbModels.length > 0
+      ? dbModels.map((row) => ({ definition: definitionFromDbRow(row), dbRow: row }))
+      : MODELS.map((definition) => ({ definition }));
+
+  for (const candidate of candidates) {
+    const provider = getProviderBySlug(candidate.definition.providerSlug);
+    if (!provider) continue;
+    const consented = await hasConsent(db, userId, candidate.definition.providerSlug);
+    const target = toTarget(candidate.definition, candidate.dbRow, consented);
+    if (!target) continue;
+    const eligibility = evaluateEligibility(candidate.definition, provider, {
+      freeOnly: true,
+      consented,
+      requiredCapabilities: ["streaming", "text"],
+    });
+    if (eligibility.eligible) return target;
+  }
+  return null;
+}
+
+function createAdapterFor(target: ResolvedTarget): ProviderAdapter {
+  if (target.provider.slug === "mock") {
+    return mockProvider;
+  }
+  if (target.provider.slug === "openai-compatible") {
+    const env = parseServerEnv(process.env);
+    if (!env.OPENAI_COMPATIBLE_ENABLED) {
+      throw new OrchestratorError(
+        "PROVIDER_DISABLED",
+        "The external provider is not enabled.",
+        422,
+      );
+    }
+    return createOpenAICompatibleAdapter({
+      baseURL: env.OPENAI_COMPATIBLE_BASE_URL ?? "",
+      apiKey: env.OPENAI_COMPATIBLE_API_KEY ?? "",
+      allowedHosts: env.OPENAI_COMPATIBLE_ALLOWED_HOSTS.split(",").map((h) => h.trim()),
+    });
+  }
+  throw new OrchestratorError("PROVIDER_DISABLED", "Unknown provider.", 422);
+}
+
+async function loadSettings(db: Db, userId: string) {
+  const [row] = await db
+    .select()
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function executeChatTurn(
+  db: Db,
+  input: ChatTurnInput,
+  signal: AbortSignal,
+  emit: EmitChatEvent,
+): Promise<{ status: "completed" | "cancelled" | "interrupted" | "failed" }> {
+  const startedAt = Date.now();
+  const conversation = await getOwnedConversation(db, input.userId, input.conversationId);
+  if (!conversation) {
+    throw new ResourceNotFoundError();
+  }
+
+  // Idempotency: a repeated key returns the existing turn, no new call.
+  const existingUser = await findUserMessageByIdempotencyKey(
+    db,
+    input.conversationId,
+    input.idempotencyKey,
+  );
+  if (existingUser) {
+    const existingAssistant = await findAssistantReplyForUserMessage(db, existingUser.id);
+    await emit({
+      type: "message.created",
+      conversationId: input.conversationId,
+      userMessageId: existingUser.id,
+      assistantMessageId: existingAssistant?.id ?? null,
+    });
+    const status = (existingAssistant?.status ?? "completed") as
+      "completed" | "cancelled" | "interrupted" | "failed";
+    await emit({ type: "done", assistantMessageId: existingAssistant?.id ?? null, status });
+    return { status };
+  }
+
+  const settings = await loadSettings(db, input.userId);
+  const freeOnly = settings?.freeOnly ?? true;
+  const fallbackEnabled = settings?.fallbackEnabled ?? false;
+
+  const previousBranch = await getActiveBranchMessages(db, input.userId, input.conversationId);
+  const parentMessage = previousBranch.at(-1) ?? null;
+
+  const userMessage: MessageRow = await createUserMessage(db, input.userId, {
+    conversationId: input.conversationId,
+    content: input.content,
+    parentMessageId: parentMessage?.id ?? null,
+    idempotencyKey: input.idempotencyKey,
+  });
+
+  const history: ProviderMessage[] = [
+    ...previousBranch
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+    { role: "user", content: input.content },
+  ];
+
+  const target: ResolvedTarget | null = await resolveTarget(db, input.userId, input, conversation);
+
+  const eligibilityOf = (t: ResolvedTarget) =>
+    evaluateEligibility(t.definition, t.provider, {
+      freeOnly,
+      consented: t.consented,
+      requiredCapabilities: ["streaming", "text"],
+      pricingMaxAgeDays: parseServerEnv(process.env).PRICING_MAX_AGE_DAYS,
+    });
+
+  if (!target) {
+    await insertUsageLog(db, {
+      userId: input.userId,
+      conversationId: input.conversationId,
+      messageId: userMessage.id,
+      requestId: input.requestId,
+      providerSlug: null,
+      modelKey: null,
+      status: "failed",
+      errorCategory: "no_eligible_model",
+      latencyMs: Date.now() - startedAt,
+    }).catch(() => undefined);
+    await emit({
+      type: "error",
+      assistantMessageId: null,
+      code: "NO_ELIGIBLE_MODEL",
+      message: "No eligible model is available for this request.",
+      retryable: false,
+    });
+    await emit({ type: "done", assistantMessageId: null, status: "failed" });
+    return { status: "failed" };
+  }
+
+  const eligibility = eligibilityOf(target);
+  if (!eligibility.eligible) {
+    await emit({
+      type: "error",
+      assistantMessageId: null,
+      code: "MODEL_NOT_ELIGIBLE",
+      message: `The selected model is not eligible: ${eligibility.reasons.join(", ")}.`,
+      retryable: false,
+    });
+    await emit({ type: "done", assistantMessageId: null, status: "failed" });
+    return { status: "failed" };
+  }
+
+  let assistant: MessageRow = await createAssistantMessage(db, input.userId, {
+    conversationId: input.conversationId,
+    parentMessageId: userMessage.id,
+    providerId: target.providerDbId,
+    modelId: target.modelDbId,
+    providerSlug: target.definition.providerSlug,
+    modelKey: target.definition.modelKey,
+  });
+  await transitionAssistantMessage(db, input.userId, assistant.id, "streaming");
+
+  await emit({
+    type: "message.created",
+    conversationId: input.conversationId,
+    userMessageId: userMessage.id,
+    assistantMessageId: assistant.id,
+  });
+  await emit({
+    type: "assistant.started",
+    assistantMessageId: assistant.id,
+    provider: target.definition.providerSlug,
+    model: target.definition.modelKey,
+  });
+
+  const contextLimit = Math.min(
+    settings?.contextTokenLimit ?? target.definition.contextWindow,
+    target.definition.contextWindow,
+  );
+  const maxOutput = Math.min(
+    settings?.maxOutputTokens ?? target.definition.maxOutputTokens ?? 2048,
+    target.definition.maxOutputTokens ?? Number.MAX_SAFE_INTEGER,
+  );
+
+  let outcome: StreamOutcome;
+  let activeTarget: ResolvedTarget = target;
+  let estimatedInputTokens = 0;
+
+  try {
+    const built = buildContext({
+      systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
+      history,
+      contextLimit,
+      maxOutputTokens: maxOutput,
+    });
+    estimatedInputTokens = built.estimatedInputTokens;
+
+    const runAttempt = async (attemptTarget: ResolvedTarget, attemptAssistant: MessageRow) => {
+      let lastPersistedLength = 0;
+      let lastPersistAt = Date.now();
+      let yieldedLength = 0;
+
+      const result = await consumeProviderStream({
+        adapter: createAdapterFor(attemptTarget),
+        request: {
+          modelKey: attemptTarget.definition.modelKey,
+          messages: built.messages,
+          maxOutputTokens: maxOutput,
+        },
+        signal,
+        idleTimeoutMs: parseServerEnv(process.env).PROVIDER_IDLE_TIMEOUT_MS,
+        onPartial: async (contentSoFar) => {
+          const delta = contentSoFar.slice(yieldedLength);
+          yieldedLength = contentSoFar.length;
+          if (delta) {
+            await emit({ type: "delta", assistantMessageId: attemptAssistant.id, text: delta });
+          }
+          const now = Date.now();
+          if (contentSoFar.length - lastPersistedLength >= 400 || now - lastPersistAt >= 1000) {
+            lastPersistedLength = contentSoFar.length;
+            lastPersistAt = now;
+            await updateAssistantContent(db, input.userId, attemptAssistant.id, contentSoFar).catch(
+              () => undefined,
+            );
+          }
+        },
+      });
+      return result;
+    };
+
+    outcome = await runAttempt(activeTarget, assistant);
+
+    // Bounded pre-stream fallback only (MN-P04-007): no delta emitted,
+    // retryable failure, user-enabled fallback, different provider,
+    // consented + eligible. Never used to bypass quotas: rate-limit /
+    // quota error codes are excluded.
+    const firstErrorCode = outcome.error?.code;
+    const fallbackAllowed =
+      fallbackEnabled &&
+      outcome.status === "failed" &&
+      !outcome.emittedDelta &&
+      outcome.error?.retryable &&
+      firstErrorCode !== "rate_limited" &&
+      firstErrorCode !== "quota_exhausted";
+
+    if (fallbackAllowed) {
+      await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
+        () => undefined,
+      );
+
+      const fallbackInput: ChatTurnInput = {
+        ...input,
+        mode: "auto",
+        modelId: null,
+        providerSlug: null,
+        modelKey: null,
+      };
+      const fallbackTarget = await resolveTarget(db, input.userId, fallbackInput, conversation);
+      if (
+        fallbackTarget &&
+        fallbackTarget.definition.providerSlug !== activeTarget.definition.providerSlug &&
+        eligibilityOf(fallbackTarget).eligible
+      ) {
+        activeTarget = fallbackTarget;
+        assistant = await createAssistantMessage(db, input.userId, {
+          conversationId: input.conversationId,
+          parentMessageId: userMessage.id,
+          providerId: activeTarget.providerDbId,
+          modelId: activeTarget.modelDbId,
+          providerSlug: activeTarget.definition.providerSlug,
+          modelKey: activeTarget.definition.modelKey,
+        });
+        await transitionAssistantMessage(db, input.userId, assistant.id, "streaming");
+        await emit({
+          type: "assistant.started",
+          assistantMessageId: assistant.id,
+          provider: activeTarget.definition.providerSlug,
+          model: activeTarget.definition.modelKey,
+        });
+        outcome = await runAttempt(activeTarget, assistant);
+      }
+    }
+  } catch (error) {
+    if (error instanceof ContextTooLargeError) {
+      await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
+        () => undefined,
+      );
+      await emit({
+        type: "error",
+        assistantMessageId: assistant.id,
+        code: "CONTEXT_TOO_LARGE",
+        message: error.message,
+        retryable: false,
+      });
+      await emit({ type: "done", assistantMessageId: assistant.id, status: "failed" });
+      return { status: "failed" };
+    }
+    if (error instanceof OrchestratorError) {
+      await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
+        () => undefined,
+      );
+      await emit({
+        type: "error",
+        assistantMessageId: assistant.id,
+        code: error.code,
+        message: error.message,
+        retryable: false,
+      });
+      await emit({ type: "done", assistantMessageId: assistant.id, status: "failed" });
+      return { status: "failed" };
+    }
+    throw error;
+  }
+
+  const finalStatus = outcome.status;
+  const estimatedOutputTokens = estimateTokens(outcome.content);
+
+  await transitionAssistantMessage(
+    db,
+    input.userId,
+    assistant.id,
+    finalStatus,
+    outcome.content,
+  ).catch(async () => {
+    // Fallback path may have replaced the assistant row; finalize by id anyway.
+    await updateAssistantContent(db, input.userId, assistant.id, outcome.content).catch(
+      () => undefined,
+    );
+  });
+
+  await insertUsageLog(db, {
+    userId: input.userId,
+    conversationId: input.conversationId,
+    messageId: assistant.id,
+    requestId: input.requestId,
+    providerId: activeTarget.providerDbId,
+    modelId: activeTarget.modelDbId,
+    providerSlug: activeTarget.definition.providerSlug,
+    modelKey: activeTarget.definition.modelKey,
+    status: finalStatus === "completed" ? "success" : finalStatus,
+    errorCategory: outcome.error?.code ?? null,
+    inputTokensReported: outcome.usage.inputTokensReported,
+    outputTokensReported: outcome.usage.outputTokensReported,
+    inputTokensEstimated: outcome.usage.inputTokensReported === null ? estimatedInputTokens : null,
+    outputTokensEstimated:
+      outcome.usage.outputTokensReported === null ? estimatedOutputTokens : null,
+    latencyMs: Date.now() - startedAt,
+  }).catch(() => undefined);
+
+  if (
+    outcome.usage.inputTokensReported !== null ||
+    outcome.usage.outputTokensReported !== null ||
+    outcome.usage.inputTokensEstimated !== null ||
+    outcome.usage.outputTokensEstimated !== null
+  ) {
+    await emit({
+      type: "usage",
+      assistantMessageId: assistant.id,
+      usage: {
+        ...outcome.usage,
+        inputTokensEstimated: outcome.usage.inputTokensEstimated ?? estimatedInputTokens,
+        outputTokensEstimated: outcome.usage.outputTokensEstimated ?? estimatedOutputTokens,
+      },
+    });
+  }
+
+  if (finalStatus !== "completed" && outcome.error) {
+    await emit({
+      type: "error",
+      assistantMessageId: assistant.id,
+      code: outcome.error.code,
+      message: outcome.error.message,
+      retryable: outcome.error.retryable,
+    });
+  }
+
+  await emit({ type: "done", assistantMessageId: assistant.id, status: finalStatus });
+  return { status: finalStatus };
+}
