@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 7 REVIEW, 45 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 15 REVIEW, 37 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -426,10 +426,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P02-009
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement the chat-first app shell, header, content area, and mobile/desktop layouts.
 - **Acceptance criteria:** Responsive at target widths; accessible landmarks; no decorative dashboard clutter.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `WorkspaceShell` (`src/components/layout/workspace-shell.tsx`): desktop collapsible sidebar (w-72/w-16), mobile drawer with overlay + Escape close, header with mobile menu, collapse toggle, mock model selector, theme toggle, and sign-out; semantic landmarks (`header`, `main`, `nav`, `aside`), aria labels/expanded states. ThemeProvider (system/light/dark via external store; localStorage persistence) wired in the root layout. Routes: `/` (server-guarded) and `/c/[conversationId]` render inside the shell. Actual runs: format/lint/typecheck exit 0, unit tests pass, `pnpm build` passed (`/c/[conversationId]` dynamic, proxy recognized). Visual responsive verification at target widths requires an authenticated browser session (database unavailable, ADR-021) — pending.
 - **Related files:** `src/app/`, `src/components/`, layout components
 
 ## MN-P03-002 — Build Sidebar, Grouping, and Search
@@ -437,10 +437,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-001, MN-P02-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement collapsible sidebar, date groups, pinned group, archived filter, and conversation search.
 - **Acceptance criteria:** Search uses owned data; grouping correct; mobile drawer and keyboard support; empty/loading/error states.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/components/sidebar/sidebar.tsx` + pure `groupConversations` (`src/lib/chat/grouping.ts`): Pinned → Today → Yesterday → Previous 7/30 days → Older (+ Archived when toggled), case-insensitive title+message-content search over the Phase 03 mock store (owned-data API search already exists server-side from MN-P02-006; UI switches to it with the gateway in Phase 04), collapsed icon rail, mobile drawer, Ctrl/Cmd+K focuses search, loading and empty/no-match states. Unit tests cover grouping order, search, and archived filtering (`tests/unit/chat-store.test.ts`, included in the 44-test pass). Authenticated visual/E2E verification pending a database (ADR-021).
 - **Related files:** `src/components/sidebar/`, search API integration
 
 ## MN-P03-003 — Implement Conversation Management UI
@@ -448,10 +448,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-002, MN-P02-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add rename, pin/unpin, archive/unarchive, and delete actions with confirmation.
 - **Acceptance criteria:** Actions persist; ownership enforced; accessible dialogs; destructive action confirmation.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Sidebar rows now have an actions menu (aria-haspopup/expanded, role=menu/menuitem, Escape closes): inline rename with auto-focus + blur/Enter commit, pin/unpin, archive/unarchive, and delete requiring explicit in-menu confirmation (deleting the active conversation navigates home). Actions persist through the Phase 03 mock store (localStorage); server-side ownership enforcement already exists in MN-P02-006 APIs and will be wired to this UI with the gateway. Store operations are unit-tested (rename/pin/archive/delete in `chat-store.test.ts`). Actual runs: lint (one aria warning found and fixed), typecheck, 44 unit tests, and build all pass. Authenticated browser verification pending a database (ADR-021).
 - **Related files:** sidebar/conversation components, API clients
 
 ## MN-P03-004 — Implement Composer, Message List, and State Handling
@@ -459,10 +459,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-003, MN-P02-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build multiline composer, message rendering shell, empty/loading/error/interrupted states, and scroll behavior.
 - **Acceptance criteria:** Enter/Shift+Enter behavior; disabled reasons; stop control placeholder; accessible labels; mobile usability.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `Composer` (`src/components/chat/composer.tsx`): auto-resize textarea (max 200px), Enter sends / Shift+Enter newline via pure unit-tested `shouldSendMessageOnKeyDown`, send button disabled with reason text, stop button replaces send while streaming. `MessageList` (`src/components/chat/message-list.tsx`): loading skeletons, empty state, error banner with optional retry, cancelled/interrupted/failed notices, streaming indicator, copy-response button, near-bottom autoscroll + scroll-to-bottom control, aria-live region. `ChatWorkspace` wires send → mock streaming reply (interval chunks, stop finalizes as cancelled preserving partial content). Actual runs: lint (one unused eslint-disable directive found and removed), typecheck, 48 unit tests (incl. composer keydown + mock chunking), build all pass. Authenticated browser verification pending a database (ADR-021).
 - **Related files:** `src/components/chat/`, composer components
 
 ## MN-P03-005 — Implement Safe Markdown and Shiki Code Blocks
@@ -470,10 +470,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Render Markdown without raw HTML, add Shiki highlighting and copy-code actions.
 - **Acceptance criteria:** XSS attempts safe; dangerous links blocked; code copy works; mobile code scrolling; tests added.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/components/chat/markdown-message.tsx` (react-markdown 10.1.0 + remark-gfm 4.0.1 + shiki 4.6.1): raw HTML never rendered (no rehype-raw), custom `safeUrl` allowlist (http/https/mailto/tel/relative) drops `javascript:`/`data:` URLs, remote images return null (ADR-009), external links get `noopener noreferrer`, tables scroll horizontally, code blocks highlighted via Shiki `codeToHtml` (github-light/dark following the theme, plain fallback on failure) with language label + copy button. Wired as the assistant renderer in `ChatWorkspace`. SSR unit tests (`tests/unit/markdown.test.tsx`, 6 tests): bold/code rendering, `<script>` not emitted as an element, `javascript:` href blocked, safe https link attrs, no `<img>`, code-fence content escaped with Copy affordance. Actual runs: lint/typecheck exit 0, 54 unit tests pass, build passes. Browser clipboard/highlight visual check pending an authenticated session (ADR-021).
 - **Related files:** Markdown/code components, sanitization utilities, tests
 
 ## MN-P03-006 — Implement Themes, Keyboard Shortcuts, and Accessibility
@@ -481,10 +481,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add light/dark/system theme, focus states, keyboard shortcuts, reduced motion, and accessibility improvements.
 - **Acceptance criteria:** Theme persists; focus visible; shortcuts do not fire while typing; accessible dialogs/menus.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** ThemeProvider (system/light/dark, localStorage persistence, OS-change listener, external-store implementation) with header cycle toggle (Sun/Moon/Monitor + descriptive labels); visible `:focus-visible` rings and `prefers-reduced-motion` handling from MN-P01-003 globals. Keyboard: Ctrl/Cmd+K focuses the visible conversation search (duplicate-ID bug between desktop/mobile sidebars found and fixed via `searchInputId` + `data-conversation-search`), Ctrl/Cmd+Shift+O creates a new chat but is suppressed while typing in inputs/textareas/contentEditable, Escape closes the mobile drawer (which auto-focuses search on open). Actual runs: lint/typecheck exit 0, 54 unit tests pass, build passes. Full keyboard/screen-reader checks in an authenticated browser session remain pending a database (ADR-021).
 - **Related files:** theme provider, chat shell, UI components
 
 ## MN-P03-007 — Implement Minimal Mock Chat Persistence Path
@@ -492,10 +492,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-004, MN-P03-005, MN-P02-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Create a development-only deterministic mock path that persists a user and assistant message so the UI works before the full gateway.
 - **Acceptance criteria:** Clearly labeled mock data; no external provider; messages persist; temporary path is documented for replacement in Phase 04.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Phase 03 workspace runs entirely on the mock path (ADR-019): `useMockStore` (external-store over localStorage key `modelnest.mock.v1`, cross-tab `storage` sync) + deterministic seed conversations + `ChatWorkspace` send → chunked mock streaming (stop preserves partial content as `cancelled`). Mock labeling is visible in the sidebar footer, workspace banner, seed content, and this task record; no network/provider call is made. Persistence verified by pure round-trip tests including a simulated reload (serialize → parse restores both messages and parent linkage) in `tests/unit/chat-store.test.ts`; lint/typecheck exit 0 and 55 unit tests pass. Phase 04 must replace/harden this path with the server gateway + PostgreSQL (MN-P04-006) and remove the mock store from the chat route.
 - **Related files:** mock chat route/service, chat components, ADR-019
 
 ## MN-P03-008 — Chat Workspace E2E and Phase Gate
@@ -503,10 +503,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-001 through MN-P03-007
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Run responsive, accessibility, search, persistence, and mock chat E2E tests; complete phase gate.
 - **Acceptance criteria:** Workspace works at mobile/desktop widths; mock path persists; docs/progress/handover updated with actual evidence.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Gate executed code-first under ADR-021: `pnpm lint`/`typecheck`/`format:check` exit 0; unit tests 55/55 (incl. grouping/search, mock CRUD + reload round-trip, composer keydown, mock chunking, Markdown XSS/link/image/code safety); `pnpm test:integration` 1 skipped (no DB); `pnpm build` passed; Playwright 3/3 passed (unauthenticated `/` and `/c/[id]` redirect to login, login render). Responsive shell, drawer, menus, and states are implemented with aria labels/focus handling, but authenticated visual checks at 360/768/1440px and keyboard/screen-reader passes require a database-backed session and remain pending (ADR-021). Phase 03 tasks MN-P03-001…008 are REVIEW; the Phase 03 gate closes only with that live verification.
 - **Related files:** `tests/e2e/`, `docs/TESTING.md`, `docs/PROGRESS.md`
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 7 |
-| TODO | 45 |
+| REVIEW | 15 |
+| TODO | 37 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 7 REVIEW (MN-P02-001…007 code-complete, live DB verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 45 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 15 REVIEW (MN-P02-001…007 and MN-P03-001…008 code-complete, live DB/authenticated-browser verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 38 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

@@ -405,4 +405,18 @@ Owner decision (2026-12-10): the development PC is low-end; Docker/PostgreSQL wi
 
 Release implication: migrations 0000–0003 must be applied to a clean PostgreSQL database and the integration scenarios in §5 executed before Phase 02 can be marked DONE or any deployment/release claim is made (Phase 07/08 gate).
 
+## 14. Phase 03 Execution Evidence (2026-12-10, code-first per ADR-021)
+
+Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence`); per-task commits `a29e300`, `52b5fd4`, `3e96c24`, `e947800`, `4dc69f8`, `4c80992`, plus the gate commit.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| `pnpm format/lint/typecheck` | MN-P03-001…008 | Exit 0 (fixed along the way: JSX file extension, react-hooks setState-in-effect via external stores, duplicate search IDs, ternary syntax, aria warning) |
+| `pnpm test` (Vitest unit) | MN-P03-001…007 | **55/55 passed** (grouping/search, mock CRUD + reload round-trip, composer keydown, mock chunking, Markdown XSS/link/image/code safety) |
+| `pnpm test:integration` | MN-P02-008 | 1 skipped (no DB) |
+| `pnpm build` | MN-P03-001…008 | Passed; routes include `/c/[conversationId]`, `/login`, auth/conversations/messages APIs, proxy |
+| `pnpm test:e2e` (Playwright) | MN-P03-008 | **3/3 passed** (unauth `/` → login, unauth `/c/[id]` → login, login render) |
+| Authenticated visual/responsive/keyboard checks | MN-P03-001…008 | **NOT RUN** — requires database-backed session (ADR-021); tasks in REVIEW |
+
+
 

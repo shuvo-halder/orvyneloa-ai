@@ -238,4 +238,45 @@ Final re-validation highlights:
 
 - `e5d7e5d` (`feat: phase 01 foundation scaffold (MN-P01)`) was created in the previous session at the owner's request and is the current HEAD. No Phase 02 commit yet.
 
+---
+
+## Session 2026-12-10 — Phase 02 Branch Push and Phase 03 Chat Workspace
+
+- **Date/time:** 2026-12-10 ≈07:05–07:55 UTC
+- **Agent/model:** OpenCode coding agent using Muse Ember 1.1 Free
+- **Phase:** Phase 03 — Chat Workspace (branch `feat/phase-03-chat-workspace`)
+- **Task IDs:** `MN-P03-001`…`MN-P03-008` (all REVIEW, code-first per ADR-021)
+
+### Git Workflow (owner instruction)
+
+- Owner asked to commit on a new branch and merge later, committing after each step, then push.
+- `feat/phase-02-auth-persistence` @ `1a0cfa3` pushed; `master` @ `e5d7e5d` pushed (both at owner request).
+- New branch `feat/phase-03-chat-workspace` created from the Phase 02 branch; per-task commits: `a29e300` (001/002), `52b5fd4` (003), `3e96c24` (004), `e947800` (005), `4dc69f8` (006), `4c80992` (007), plus this gate commit. Pushed at phase completion. `docs/gpt-plan.md` remains untracked and out of every commit.
+
+### Work Performed
+
+- MN-P03-001/002: responsive `WorkspaceShell` (desktop collapse, mobile drawer, header with mock model selector/theme/sign-out), sidebar with Pinned/date grouping, search, archived filter, loading/empty states; ThemeProvider (external-store pattern).
+- MN-P03-003: sidebar management menu (rename inline, pin/unpin, archive/unarchive, delete with confirmation, Escape close).
+- MN-P03-004: composer (auto-resize, Enter/Shift+Enter, stop), message list (loading/empty/error/cancelled/interrupted states, copy, autoscroll + scroll-to-bottom), mock streaming wiring.
+- MN-P03-005: safe Markdown (URL allowlist, no raw HTML, no remote images) + Shiki highlighting with copy buttons; SSR safety tests.
+- MN-P03-006: shortcuts (Ctrl/Cmd+K focus search — duplicate-ID bug fixed; Ctrl/Cmd+Shift+O new chat suppressed while typing; Escape closes drawer), drawer auto-focus, theme persistence.
+- MN-P03-007: localStorage mock persistence path (ADR-019) with simulated reload round-trip test; clearly labeled mock everywhere.
+- MN-P03-008: gate — full checks below; docs updated.
+
+### Tests Executed (actual results)
+
+- `pnpm lint` / `typecheck` / `format:check` — exit 0 (fixes during tasks: `.tsx` extension for JSX store, react-hooks setState-in-effect refactored to external stores, duplicate search IDs, ternary syntax, one aria warning, one wrong test expectation corrected earlier in Phase 02).
+- `pnpm test` — 55/55 unit tests passed.
+- `pnpm test:integration` — 1 skipped (no DB; not a pass).
+- `pnpm test:e2e` — 3/3 passed (unauthenticated `/` and `/c/[id]` redirect to login; login render).
+- `pnpm build` — passed.
+- Authenticated visual/responsive/keyboard checks — NOT RUN (need database-backed session, ADR-021).
+
+### Remaining Work
+
+- Phase 04 (`MN-P04-001…`) on new branch `feat/phase-04-ai-gateway`: replace the mock path with the provider gateway + SSE streaming (ADR-019).
+- Live DB verification backlog unchanged: MN-P01-007/008, MN-P02-008/009 BLOCKED; MN-P02/MN-P03 REVIEW tasks await clean-database + authenticated-browser evidence.
+- Owner merges feature branches into `master` later.
+
+
 

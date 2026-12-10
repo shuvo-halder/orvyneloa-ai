@@ -1,11 +1,11 @@
 # ModelNest — Project Progress
 
 - **Current version:** `0.1.0-alpha`
-- **Current phase:** Phase 02 — Authentication and Persistence (code-first, ADR-021)
-- **Last updated:** 2026-12-10 07:05 UTC
-- **Last verified Git commit:** `e5d7e5d` (`feat: phase 01 foundation scaffold (MN-P01)`, not pushed); Phase 02 changes uncommitted
-- **Current active task:** none — MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED
-- **Last completed task:** `MN-P01-006` — Playwright End-to-End Harness (MN-P02-007 code-complete in REVIEW)
+- **Current phase:** Phase 03 — Chat Workspace (code-first, ADR-021)
+- **Last updated:** 2026-12-10 07:55 UTC
+- **Last verified Git commit:** Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence` @ `1a0cfa3`, pushed); per-task Phase 03 commits on that branch — see `git log`
+- **Current active task:** none — MN-P03-001…008 REVIEW, MN-P02-008/009 BLOCKED
+- **Last completed task:** `MN-P01-006` DONE; MN-P03-008 code-complete in REVIEW
 
 ## Verified Completed Work
 
@@ -53,23 +53,22 @@
 | Status | Count |
 |---|---:|
 | DONE | 24 |
-| REVIEW | 7 |
+| REVIEW | 15 |
 | IN_PROGRESS | 0 |
-| TODO | 45 |
+| TODO | 37 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 7 Phase 02 tasks in REVIEW. The 16 deferred tasks are outside the MVP and excluded from completion. Phase 02 code (auth, guards, rate limiting, conversation/message persistence layer + APIs) is implemented and unit/build-verified; live database behavior is unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021: owner's low-end PC; owner explicitly waived live migration for now).
+Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 15 tasks in REVIEW (MN-P02-001…007 and MN-P03-001…008). The 16 deferred tasks are outside the MVP and excluded from completion. Phase 02 (auth/persistence) and Phase 03 (chat workspace UI with localStorage mock path) are implemented and unit/build/E2E-verified without a database; live database and authenticated-browser behavior remain unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021).
 
 ## Pending Features
 
-Phase 02 code is implemented in REVIEW (auth/persistence layer + APIs, live DB verification pending). Remaining product work:
+Phase 02 and Phase 03 code are implemented in REVIEW (live DB verification pending). Remaining product work:
 
-- Phase 03 chat workspace.
-- Phase 04 AI gateway and streaming.
+- Phase 04 AI gateway and streaming (replaces the Phase 03 mock path).
 - Phase 05 context and advanced chat.
 - Phase 06 settings and usage.
 - Phase 07 production readiness.
@@ -90,9 +89,9 @@ Phase 01 foundation is implemented except live PostgreSQL/Docker verification.
 | Check | Result |
 |---|---|
 | Environment inspection | Executed; results recorded |
-| Application unit tests | Pass — 38/38 (`pnpm test`, Vitest) |
+| Application unit tests | Pass — 55/55 (`pnpm test`, Vitest) |
 | Application integration tests | Harness ready; 1 skipped without DB (`pnpm test:integration`) — live run pending |
-| Playwright E2E | Pass — 1/1 Chromium smoke (`pnpm test:e2e`, slow due to first dev compile) |
+| Playwright E2E | Pass — 3/3 (unauthenticated `/` and `/c/[id]` → login; login render) |
 | Lint / typecheck / format | Pass — exit 0 each |
 | Build | Pass — `pnpm build` (Next.js 16.5.1); production smoke HTTP 200 |
 | Database migrations | Generated + `drizzle-kit check` pass; applying to a clean DB NOT verified (BLOCKED) |
@@ -134,7 +133,7 @@ Detailed issues: `docs/KNOWN_ISSUES.md`.
 
 ## Next Recommended Task
 
-**Phase 03 — Chat Workspace (`MN-P03-001`)** can proceed code-first under ADR-021, building on the Phase 02 APIs. In parallel (whenever a database is available), unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
+**Phase 04 — AI Gateway and Streaming (`MN-P04-001`)** proceeds code-first under ADR-021 on a new branch `feat/phase-04-ai-gateway`, replacing the Phase 03 mock path (ADR-019). Whenever a database becomes available, also unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
 
 1. `docker compose config`
 2. `docker compose up` (db healthy, app starts)

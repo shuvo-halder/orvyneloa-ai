@@ -1,0 +1,197 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, Check, Copy } from "lucide-react";
+
+import type { MockMessage } from "@/lib/chat/mock-store";
+import { cn } from "@/lib/utils";
+
+interface MessageListProps {
+  messages: readonly MockMessage[];
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  /** Assistant message renderer (Markdown in MN-P03-005). */
+  renderAssistantContent?: (message: MockMessage) => ReactNode;
+}
+
+const NEAR_BOTTOM_PX = 120;
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable; leave the button unchanged.
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onCopy}
+      aria-label={copied ? "Copied" : "Copy response"}
+      className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+    >
+      {copied ? (
+        <Check aria-hidden className="size-3.5" />
+      ) : (
+        <Copy aria-hidden className="size-3.5" />
+      )}
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+export function MessageList({
+  messages,
+  loading = false,
+  error = null,
+  onRetry,
+  renderAssistantContent,
+}: MessageListProps) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollButton, setShowScrollButton] = useState(false);
+
+  function isNearBottom(): boolean {
+    const el = scrollRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+  }
+
+  function scrollToBottom() {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }
+
+  useEffect(() => {
+    if (isNearBottom()) {
+      scrollToBottom();
+    }
+  }, [messages]);
+
+  function handleScroll() {
+    setShowScrollButton(!isNearBottom());
+  }
+
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-8" aria-busy="true">
+        <p className="sr-only">Loading conversation…</p>
+        <div className="flex flex-col gap-4" aria-hidden>
+          <div className="h-16 w-2/3 animate-pulse rounded-2xl bg-muted" />
+          <div className="h-16 w-1/2 animate-pulse self-end rounded-2xl bg-muted" />
+          <div className="h-16 w-3/5 animate-pulse rounded-2xl bg-muted" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-6"
+        aria-live="polite"
+      >
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          {error ? (
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+            >
+              <p>{error}</p>
+              {onRetry ? (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="mt-1 font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Retry
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {messages.length === 0 && !error ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              No messages yet. Send the first message below.
+            </p>
+          ) : (
+            messages.map((message) => (
+              <div
+                key={message.id}
+                className={cn(
+                  "flex w-full",
+                  message.role === "user" ? "justify-end" : "justify-start",
+                )}
+              >
+                <article
+                  className={cn(
+                    "max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-xl",
+                    message.role === "user"
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-foreground",
+                  )}
+                >
+                  {message.role === "assistant" && renderAssistantContent ? (
+                    renderAssistantContent(message)
+                  ) : (
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed">{message.content}</p>
+                  )}
+
+                  {message.status === "streaming" ? (
+                    <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                      <span aria-hidden className="size-2 animate-pulse rounded-full bg-primary" />
+                      Generating…
+                    </p>
+                  ) : null}
+                  {message.status === "cancelled" ? (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Stopped — partial response kept.
+                    </p>
+                  ) : null}
+                  {message.status === "interrupted" ? (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Response interrupted — partial response kept.
+                    </p>
+                  ) : null}
+                  {message.status === "failed" ? (
+                    <p className="mt-2 text-xs text-destructive">This response failed.</p>
+                  ) : null}
+
+                  <footer className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-xs opacity-70">
+                      {message.role === "assistant"
+                        ? `${message.providerSlug ?? "mock"} · ${message.modelKey ?? "mock"}`
+                        : "You"}
+                    </span>
+                    {message.role === "assistant" && message.content ? (
+                      <CopyButton text={message.content} />
+                    ) : null}
+                  </footer>
+                </article>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {showScrollButton ? (
+        <button
+          type="button"
+          onClick={scrollToBottom}
+          aria-label="Scroll to bottom"
+          className="absolute bottom-3 right-3 flex size-10 items-center justify-center rounded-full border border-border bg-popover text-popover-foreground shadow-md hover:bg-accent"
+        >
+          <ArrowDown aria-hidden className="size-4" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
