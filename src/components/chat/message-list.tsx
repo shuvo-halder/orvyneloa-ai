@@ -232,10 +232,17 @@ export function MessageList({
                         <button
                           type="button"
                           onClick={() => onRegenerate(message)}
-                          aria-label="Regenerate response"
+                          aria-label={
+                            message.status === "failed" || message.status === "interrupted"
+                              ? "Retry response"
+                              : "Regenerate response"
+                          }
                           className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                         >
-                          <RefreshCw aria-hidden className="size-3.5" /> Regenerate
+                          <RefreshCw aria-hidden className="size-3.5" />
+                          {message.status === "failed" || message.status === "interrupted"
+                            ? "Retry"
+                            : "Regenerate"}
                         </button>
                       ) : null}
                       {message.role === "assistant" && message.content ? (

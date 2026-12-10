@@ -687,10 +687,10 @@ Rules:
 - **Phase:** 05
 - **Priority:** P0
 - **Depends on:** MN-P04-007, MN-P05-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add recovery for stale streams and controlled retry/regeneration paths.
 - **Acceptance criteria:** Stale state reconciled; partial content preserved; no duplicate provider calls; UI clearly distinguishes retry from completed.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Recovery already implemented in Phase 04 (`reconcileStaleStreamingMessages` preserves partial content and marks `interrupted`; runner cancel/timeout semantics) and now also runs on every `GET .../messages` read before serving the branch. Added pure `retry-policy` (`decideAutomaticRetry`: max one automatic attempt, pre-stream failures only, never for rate-limit/quota/auth/cancelled; `canManualRetry`: terminal non-completed only) with 4 unit tests, and the message list now labels failed/interrupted assistant actions "Retry" (aria-label "Retry response") vs "Regenerate" otherwise — retries always create new branches via MN-P05-005, so no duplicate provider call can occur for the same clientRequestId (edit/regenerate idempotency keys). Lint/typecheck exit 0; targeted tests pass. Live recovery against a database pending (ADR-021).
 - **Related files:** recovery service, chat UI, tests
 
 ## MN-P05-008 — Context, Branching, and Recovery Phase Gate

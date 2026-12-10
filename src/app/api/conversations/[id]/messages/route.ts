@@ -4,6 +4,7 @@ import {
   getActiveBranchMessages,
   getMessagePath,
   listConversationMessages,
+  reconcileStaleStreamingMessages,
   serializeMessage,
 } from "@/lib/db/repositories/messages";
 import { errorResponse, handleApiError, jsonResponse, requireApiUser } from "@/lib/api/http";
@@ -23,6 +24,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
     const url = new URL(request.url);
     const query = listMessagesQuerySchema.parse(Object.fromEntries(url.searchParams.entries()));
+
+    // Recovery on read (MN-P05-007): stale streams become interrupted
+    // with partial content preserved before the branch is served.
+    await reconcileStaleStreamingMessages(getDb(), 5).catch(() => 0);
 
     const rows = query.leafId
       ? await getMessagePath(getDb(), user.id, query.leafId)
