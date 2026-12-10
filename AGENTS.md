@@ -7,10 +7,10 @@ This file is the concise operating contract for every AI coding agent. Detailed 
 ## Current Repository State
 
 - Version: `0.1.0-alpha`
-- Phase: Phase 04 — AI Gateway and Streaming (code-first per ADR-021; MN-P04-001…009 REVIEW). MN-P03-001…008 REVIEW, MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
-- Application implementation: foundation + Phase 02 auth/persistence + Phase 03 chat workspace UI + Phase 04 AI gateway (adapter contract, mock provider, Vercel AI SDK OpenAI-compatible adapter disabled/unconfigured, fail-closed eligibility, SSE `/api/chat` orchestrator, model selector/consent APIs, usage logging). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021). Public project name is Orvyneloa (README/GitHub); internal codename ModelNest remains in code/docs pending a full-rename decision.
+- Phase: Phase 05 — Context and Advanced Chat (code-first per ADR-021; MN-P05-001…008 REVIEW). MN-P04-001…009 REVIEW, MN-P03-001…008 REVIEW, MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
+- Application implementation: foundation + Phase 02 auth/persistence + Phase 03 chat workspace UI + Phase 04 AI gateway + Phase 05 context/advanced chat (budgeting/truncation notices/reset, opt-in local summarization, branching/edit/regenerate, Markdown/JSON export, retry policy/recovery-on-read). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021). Public project name is Orvyneloa (README/GitHub); internal codename ModelNest remains in code/docs pending a full-rename decision.
 - Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE).
-- Git: `master` contains merged Phases 00–03 + Orvyneloa README (`7656e04`, pushed); active branch `feat/phase-04-ai-gateway` with per-task commits. Do not push or merge without owner instruction (phase-complete push is the current instruction).
+- Git: `master` contains merged Phases 00–03 + Orvyneloa README (`7656e04`, pushed); active branch `feat/phase-05-context-advanced` with per-task commits. Do not push or merge without owner instruction (phase-complete push is the current instruction).
 - Read `node_modules/next/dist/docs/` before writing Next.js code; this Next.js version (16.5.1) has breaking changes from older versions.
 
 Authoritative live state is in `docs/PROGRESS.md` and `docs/HANDOVER.md`.
@@ -206,7 +206,7 @@ The next agent must not need this chat transcript or hidden reasoning. Documenta
 - Do not force push, destructively reset, or overwrite user work.
 - Do not initialize Git, commit, or push without user authorization.
 - The repository is currently not a Git repository.
-- Owner workflow (2026-12-10): develop on a dedicated feature branch per phase (currently `feat/phase-03-chat-workspace`, branched from `feat/phase-02-auth-persistence`); commit after each completed task/step on that branch; push when the phase is complete (owner instruction); the owner merges later.
+- Owner workflow (2026-12-10): develop on a dedicated feature branch per phase (currently `feat/phase-05-context-advanced`, branched from `feat/phase-04-ai-gateway`); commit after each completed task/step on that branch; push when the phase is complete (owner instruction); the owner merges later.
 
 ## Out of Scope for the MVP
 

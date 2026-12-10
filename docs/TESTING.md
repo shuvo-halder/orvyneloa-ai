@@ -438,6 +438,27 @@ Branch `feat/phase-04-ai-gateway` from `master` @ `7656e04`; per-task commits `2
 | `pnpm test:e2e` | Gate | **3/3 passed** |
 | Live provider/DB-backed streaming, usage rows | MN-P04-006/009 | **NOT RUN** — no database/external provider configured (ADR-020/021); tasks in REVIEW |
 
+## 16. Phase 05 Execution Evidence (2026-12-10, code-first per ADR-021)
+
+Branch `feat/phase-05-context-advanced` from `feat/phase-04-ai-gateway` @ `42a33fc`; per-task commits `d1a223a`, `231061f`, `5147b33`, `19b5e79`, `d7aea13`, `765a7ae`, `cf358fe`, plus gate commits.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| Context builder/limits tests | MN-P05-001 | Pass (clamping, reservation, contiguous suffix, determinism) |
+| Truncation notice tests | MN-P05-002 | Pass (null/singular/plural formatting) |
+| Summarizer + builder-summary tests | MN-P05-003 | Pass (disabled default, empty, labeled digest, cap, fit/no-fit); migration `0005` generated, `drizzle-kit check` pass |
+| Branching tests | MN-P05-004 | Pass (path walk, cycle guard, siblings, mock leaf) |
+| Export tests | MN-P05-006 | Pass (slug safety, active-only Markdown, complete-tree JSON whitelist, status markers) |
+| Retry policy tests | MN-P05-007 | Pass (auto/manual rules incl. quota exclusion) |
+| `pnpm format:check` | Gate | Pass after LF normalization (CRLF churn only) |
+| `pnpm lint` / `pnpm typecheck` | Gate | Exit 0 |
+| `pnpm test` | Gate | **122/122 passed** |
+| `pnpm test:integration` | Gate | 1 skipped (no DB) |
+| `pnpm build` | Gate | Passed; routes include branches/context-reset/export/summaries/edit/regenerate |
+| `pnpm test:e2e` | Gate | **3/3 passed** |
+| Live DB continuity (refresh/restart/model-change), authenticated branching/edit/export | MN-P05-001…008 | **NOT RUN** — requires database/session (ADR-021); tasks in REVIEW |
+
+
 
 
 
