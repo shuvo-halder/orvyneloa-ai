@@ -426,10 +426,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P02-009
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement the chat-first app shell, header, content area, and mobile/desktop layouts.
 - **Acceptance criteria:** Responsive at target widths; accessible landmarks; no decorative dashboard clutter.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `WorkspaceShell` (`src/components/layout/workspace-shell.tsx`): desktop collapsible sidebar (w-72/w-16), mobile drawer with overlay + Escape close, header with mobile menu, collapse toggle, mock model selector, theme toggle, and sign-out; semantic landmarks (`header`, `main`, `nav`, `aside`), aria labels/expanded states. ThemeProvider (system/light/dark via external store; localStorage persistence) wired in the root layout. Routes: `/` (server-guarded) and `/c/[conversationId]` render inside the shell. Actual runs: format/lint/typecheck exit 0, unit tests pass, `pnpm build` passed (`/c/[conversationId]` dynamic, proxy recognized). Visual responsive verification at target widths requires an authenticated browser session (database unavailable, ADR-021) — pending.
 - **Related files:** `src/app/`, `src/components/`, layout components
 
 ## MN-P03-002 — Build Sidebar, Grouping, and Search
@@ -437,10 +437,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-001, MN-P02-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement collapsible sidebar, date groups, pinned group, archived filter, and conversation search.
 - **Acceptance criteria:** Search uses owned data; grouping correct; mobile drawer and keyboard support; empty/loading/error states.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/components/sidebar/sidebar.tsx` + pure `groupConversations` (`src/lib/chat/grouping.ts`): Pinned → Today → Yesterday → Previous 7/30 days → Older (+ Archived when toggled), case-insensitive title+message-content search over the Phase 03 mock store (owned-data API search already exists server-side from MN-P02-006; UI switches to it with the gateway in Phase 04), collapsed icon rail, mobile drawer, Ctrl/Cmd+K focuses search, loading and empty/no-match states. Unit tests cover grouping order, search, and archived filtering (`tests/unit/chat-store.test.ts`, included in the 44-test pass). Authenticated visual/E2E verification pending a database (ADR-021).
 - **Related files:** `src/components/sidebar/`, search API integration
 
 ## MN-P03-003 — Implement Conversation Management UI
@@ -448,7 +448,7 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-002, MN-P02-006
-- **Status:** TODO
+- **Status:** IN_PROGRESS
 - **Description:** Add rename, pin/unpin, archive/unarchive, and delete actions with confirmation.
 - **Acceptance criteria:** Actions persist; ownership enforced; accessible dialogs; destructive action confirmation.
 - **Verification evidence:** None — not executed.
