@@ -1,12 +1,18 @@
-# ModelNest
+# Orvyneloa
 
 **All your AI models. One workspace.**
 
-ModelNest is a self-hosted, single-user, multi-model AI chat application. It provides a clean ChatGPT-style workspace backed by your own PostgreSQL database while using authorized external cloud AI APIs for inference.
+Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It provides a clean ChatGPT-style workspace backed by your own PostgreSQL database while using authorized external cloud AI APIs for inference.
 
-> Current status: **Phase 01 — Project Foundation (in progress)**. The Next.js foundation scaffold exists (app build, lint/typecheck, unit + E2E harnesses pass). Live PostgreSQL/Docker verification for `MN-P01-007`/`MN-P01-008` is blocked because Docker/PostgreSQL are not available in the current environment; see `docs/PROGRESS.md` and `docs/KNOWN_ISSUES.md`. Product features (auth, chat, providers) are not implemented yet.
+- Repository: [github.com/shuvo-halder/orvyneloa-ai](https://github.com/shuvo-halder/orvyneloa-ai)
+- Homepage: [orvyneloa.omeluvo.online](https://orvyneloa.omeluvo.online)
+- Version: `0.1.0-alpha`
 
-## Why ModelNest
+> **Current status:** Phase 01 foundation is on `master` (Next.js 16.5.1 app, strict TypeScript, Tailwind/shadcn tokens, Zod env validation, Vitest + Playwright harnesses, Drizzle configuration — build, lint, typecheck, unit and E2E smoke tests pass). Phase 02 (authentication, guards, rate limiting, conversation/message persistence APIs) and Phase 03 (chat workspace UI) are implemented code-first on feature branches (`feat/phase-02-auth-persistence`, `feat/phase-03-chat-workspace`) and pending merge. Live PostgreSQL/Docker verification is blocked because Docker/PostgreSQL are not installed on the current low-end development PC (see `docs/PROGRESS.md`, `docs/KNOWN_ISSUES.md`, ADR-021); product features are not yet on `master`.
+
+Orvyneloa does **not** run local language models. When an external provider is enabled, the selected conversation context is transmitted to that provider. Orvyneloa is not an offline or fully private system.
+
+## Why Orvyneloa
 
 - One private workspace for multiple AI providers and models.
 - Persistent conversations stored in your own PostgreSQL database.
@@ -15,104 +21,101 @@ ModelNest is a self-hosted, single-user, multi-model AI chat application. It pro
 - Streaming responses, cancellation, regeneration, editing, branching, search, and export.
 - Lightweight deployment on a small Linux VPS without local inference.
 
-ModelNest does **not** run local language models. When an external provider is enabled, the selected conversation context is transmitted to that provider. ModelNest is not an offline or fully private system.
-
 ## Technology Stack
 
-- TypeScript (strict), Next.js App Router, React
-- Tailwind CSS and shadcn/ui
-- Vercel AI SDK
+- TypeScript (strict), Next.js 16 App Router, React 19
+- Tailwind CSS 4 and shadcn/ui
+- Vercel AI SDK (planned integration, Phase 04)
 - PostgreSQL and Drizzle ORM
-- Better Auth
+- Better Auth (Phase 02 branch)
 - Zod
-- React Markdown and Shiki
-- pnpm
+- React Markdown and Shiki (Phase 03 branch)
+- pnpm 12 (pinned via `packageManager` + lockfile)
 - Vitest and Playwright
-- Docker Compose and Nginx
+- Docker Compose and Nginx (target deployment, Phase 07)
 
-Exact versions will be selected, verified against official documentation, and pinned in Phase 01.
-
-## Planned Repository Structure
+## Repository Structure
 
 ```text
-src/app/
-src/components/
-src/lib/ai/
-src/lib/auth/
-src/lib/db/
-src/lib/security/
-src/lib/validation/
-src/types/
-drizzle/
-tests/unit/
-tests/integration/
-tests/e2e/
-scripts/
-nginx/
-docs/
+src/app/                    Next.js routes and pages
+src/components/             UI (chat, sidebar, settings, ui primitives)
+src/lib/ai/                 Provider gateway (Phase 04)
+src/lib/auth/               Better Auth integration and guards
+src/lib/db/                 Drizzle schema, client, repositories
+src/lib/security/           Rate limiting, origin checks, redaction
+src/lib/validation/         Zod schemas (env, conversations, messages)
+src/types/                  Shared application types
+drizzle/                    SQL migrations and metadata
+tests/unit/                 Vitest unit tests
+tests/integration/          Database integration tests (require a DB)
+tests/e2e/                  Playwright tests
+scripts/                    Provisioning, backup, restore scripts
+nginx/                      Reverse proxy configuration (Phase 07)
+docs/                       Authoritative project documentation
 ```
 
 ## Prerequisites
 
-Target development environment:
+- Node.js >= 20.9 (Node 24 LTS recommended) with Corepack
+- pnpm 12.28.0 via Corepack (`packageManager` field pins it)
+- PostgreSQL 16+ for local non-Docker database work
+- Docker Engine and Docker Compose for containerized development/deployment
+- A Linux VPS with 2–4 GB RAM for the production target (to be verified in Phase 07)
 
-- Node.js LTS with Corepack
-- pnpm, activated through Corepack
-- PostgreSQL 16+ for local non-Docker development
-- Docker Engine and Docker Compose for containerized development and deployment
-- A Linux VPS with 2–4 GB RAM for production planning, subject to Phase 07 verification
+> Current development environment gaps: Docker/Compose and `psql` are not installed on the low-end dev PC, so live migration and compose validation are pending (see `docs/KNOWN_ISSUES.md`).
 
-Current local environment gaps at Phase 00:
+## Quick Start (Development)
 
-- pnpm is not activated.
-- Docker and Docker Compose are not installed.
-- `psql` is not installed.
-- The repository is not yet a Git repository.
+```bash
+corepack enable
+pnpm install
+cp .env.example .env   # then replace every placeholder with a real local value
+pnpm dev               # http://localhost:3000
+```
 
-These gaps do not block Phase 00 documentation but must be resolved before the relevant Phase 01 verification gates.
+Available scripts on `master`:
+
+```bash
+pnpm dev            # development server
+pnpm build          # production build
+pnpm start          # production server
+pnpm lint           # ESLint
+pnpm typecheck      # tsc --noEmit (TypeScript 7 via @typescript/native)
+pnpm test           # Vitest unit tests
+pnpm test:e2e       # Playwright E2E (install browsers first: pnpm test:e2e:install)
+pnpm db:generate    # generate a Drizzle migration
+pnpm db:migrate     # apply migrations (requires DATABASE_URL)
+pnpm db:check       # validate migration journal
+docker compose config
+```
 
 ## Environment Configuration
 
 1. Copy `.env.example` to `.env`.
 2. Replace every placeholder with a locally generated secret or correct value.
 3. Never commit `.env`.
-4. Provider credentials stay server-side.
+4. Provider credentials stay server-side only (never `NEXT_PUBLIC_`).
 5. Generate a strong `BETTER_AUTH_SECRET`; do not reuse example values.
+6. Keep `FREE_ONLY_DEFAULT=true` and external providers disabled until verified.
 
-See `.env.example` for the complete current variable list. Deployment-specific guidance is in `docs/DEPLOYMENT.md`.
+Server environment is validated with Zod (`src/lib/validation/env.ts` on the Phase 02+ branches); production refuses placeholder secrets, weak auth secrets, insecure cookies, and incomplete provider configuration. See `.env.example` for the full variable list and `docs/DEPLOYMENT.md` for guidance.
 
-## Development
+## Branches
 
-Not available yet. Phase 01 will add the Next.js application, package scripts, database configuration, and Docker development setup.
+| Branch | Contents |
+|---|---|
+| `master` | Phase 00 documentation + Phase 01 foundation |
+| `feat/phase-02-auth-persistence` | Authentication, guards, rate limiting, conversation/message APIs (code-first, ADR-021) |
+| `feat/phase-03-chat-workspace` | Chat workspace UI with localStorage mock path (code-first, ADR-019/ADR-021) |
 
-Planned commands, once implemented:
-
-```bash
-corepack enable
-corepack prepare pnpm@<pinned-version> --activate
-pnpm install
-pnpm db:migrate
-pnpm dev
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm test:e2e
-pnpm build
-docker compose config
-```
-
-Do not treat these as verified commands until Phase 01 records actual results.
-
-## Initial Administrator
-
-ModelNest is private and single-user. Public registration is disabled. An administrator account will be provisioned through a dedicated server-side script in Phase 02. The script will be idempotent, refuse unsafe production behavior, and accept secrets without writing them to logs.
+Feature branches are committed per task and merged by the owner.
 
 ## Free-Only Policy
 
-ModelNest defaults to free-only mode:
+Orvyneloa defaults to free-only mode:
 
 - Unknown pricing means ineligible.
-- Models require verified zero-cost pricing metadata.
+- Models require verified zero-cost pricing metadata with a source and date.
 - Pricing verification becomes stale after 30 days by default.
 - Automatic routing never selects paid or unknown-cost models.
 - Provider-side quotas and billing remain authoritative.
@@ -120,15 +123,9 @@ ModelNest defaults to free-only mode:
 
 See `docs/PROVIDERS.md` and `docs/SECURITY.md`.
 
-## Production Deployment
+## Production Deployment (Target)
 
-Target deployment uses Docker Compose with:
-
-- `modelnest-app`
-- `modelnest-db`
-- `modelnest-nginx`, where a dedicated reverse proxy is required
-
-PostgreSQL must remain on a private Docker network and must not expose a public port. Production deployment is not implemented or performed during Phase 00. See `docs/DEPLOYMENT.md`.
+Docker Compose with `modelnest-app`, `modelnest-db`, and `modelnest-nginx` where a dedicated reverse proxy is required. PostgreSQL stays on a private Docker network with no public port. Production deployment is Phase 07 work — see `docs/DEPLOYMENT.md`. No deployment has been performed yet.
 
 ## Documentation Index
 
@@ -162,10 +159,6 @@ PostgreSQL must remain on a private Docker network and must not expose a public 
 - HTTPS required in production.
 
 Selected conversation context is sent to external AI providers when external providers are enabled. The database and application remain self-hosted, but inference is not local.
-
-## Troubleshooting
-
-The application is not implemented yet, so runtime troubleshooting is not available. Known environment and planning issues are recorded in `docs/KNOWN_ISSUES.md`.
 
 ## License
 
