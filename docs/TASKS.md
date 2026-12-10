@@ -551,10 +551,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Seed and manage provider/model metadata, capabilities, context limits, enabled state, and verification data.
 - **Acceptance criteria:** Mock models available; external disabled; registry matches schema; capability metadata validated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/router/registry.ts`: `PROVIDERS` (mock enabled/no-consent; `openai-compatible` disabled/requires-consent) and `MODELS` (mock-fast 32k, mock-deep 64k, streaming+text, verified_free with zero prices and a verification timestamp); lookups by slug/id/key/provider and `validateModelDefinition` invariants (positive limits, known provider, verified-free requires zero prices + timestamp, freeEligible requires verified_free — fail-closed). Schema additions in `src/lib/db/schema.ts`: `user_settings`, `provider_consents`, `usage_logs` with FKs/indexes per docs/DATABASE.md; migration `drizzle/0004_phase04_core.sql` generated and `drizzle-kit check` passes (live apply pending ADR-021). Tests (`tests/unit/registry.test.ts`, 4 tests) cover shipped-state invariants and fail-open rejection; lint/typecheck exit 0, targeted tests pass.
 - **Related files:** `src/lib/ai/router/`, `ai_providers`, `ai_models`, seeds
 
 ## MN-P04-005 — Implement Fail-Closed Free-Only Eligibility
