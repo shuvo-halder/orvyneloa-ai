@@ -768,10 +768,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P06-001 through MN-P06-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add data export/deletion with explicit confirmation and run settings E2E/gate.
 - **Acceptance criteria:** Ownership; typed confirmation for deletion; usage metadata behavior matches ADR-017; tests; docs updated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `GET /api/data/export` returns one whitelisted JSON payload (account profile without password hashes/tokens, effective settings, all conversations with complete message trees via serializers that omit idempotency keys/search vectors/error messages, summaries, consents, last 500 usage rows) as a safe attachment. `POST /api/data/delete` requires a valid session, trusted origin, exact typed confirmation `DELETE` (Zod literal + pure helper), and a strict 3/hour deletion rate limit, then deletes the user row so FK cascades remove sessions/accounts/conversations/messages/settings/consents/summaries/usage (ADR-017 full-deletion semantics; catalog providers/models kept). `/settings/data` page provides the export download and typed-confirmation danger zone. Tests (`tests/unit/data-validation.test.ts`): exact-phrase rules and schema. Lint/typecheck/build pass. Actual export/delete against a database pending (ADR-021) — deliberately not exercised; no destructive operation was run.
 - **Related files:** data settings UI/API, tests, ADR-017
 
 ---
