@@ -3,11 +3,31 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Archive, MessageSquare, Plus, Search } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Check,
+  MoreHorizontal,
+  MessageSquare,
+  Pencil,
+  Pin,
+  PinOff,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { groupConversations } from "@/lib/chat/grouping";
-import { createMockConversation, type MockConversation } from "@/lib/chat/mock-store";
+import {
+  createMockConversation,
+  deleteMockConversation,
+  renameMockConversation,
+  setMockConversationArchived,
+  setMockConversationPinned,
+  type MockConversation,
+} from "@/lib/chat/mock-store";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
 interface SidebarProps {
@@ -21,6 +41,10 @@ export function Sidebar({ activeConversationId, collapsed = false, onNavigate }:
   const { state, ready, update } = useMockStore();
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const groups = useMemo(
     () =>
@@ -116,26 +140,211 @@ export function Sidebar({ activeConversationId, collapsed = false, onNavigate }:
                 {group.label}
               </h2>
               <ul className="flex flex-col gap-0.5">
-                {group.items.map((conversation: MockConversation) => (
-                  <li key={conversation.id}>
-                    <Link
-                      href={`/c/${conversation.id}`}
-                      onClick={onNavigate}
-                      aria-current={conversation.id === activeConversationId ? "page" : undefined}
-                      className={cn(
-                        "flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent",
-                        conversation.id === activeConversationId &&
-                          "bg-accent font-medium text-accent-foreground",
-                      )}
+                {group.items.map((conversation: MockConversation) => {
+                  const isMenuOpen = openMenuId === conversation.id;
+                  const isRenaming = renamingId === conversation.id;
+                  const isConfirmingDelete = confirmDeleteId === conversation.id;
+                  const isArchived = conversation.archivedAt !== null;
+
+                  function closeMenu() {
+                    setOpenMenuId(null);
+                    setRenamingId(null);
+                    setConfirmDeleteId(null);
+                  }
+
+                  function commitRename() {
+                    const title = draftTitle.trim();
+                    if (title) {
+                      update((current) => renameMockConversation(current, conversation.id, title));
+                    }
+                    closeMenu();
+                  }
+
+                  function handleDelete() {
+                    update((current) => deleteMockConversation(current, conversation.id));
+                    closeMenu();
+                    if (conversation.id === activeConversationId) {
+                      router.push("/");
+                    }
+                  }
+
+                  return (
+                    <li
+                      key={conversation.id}
+                      className="group relative"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") closeMenu();
+                      }}
                     >
-                      <MessageSquare
-                        aria-hidden
-                        className="size-4 shrink-0 text-muted-foreground"
-                      />
-                      <span className="truncate">{conversation.title}</span>
-                    </Link>
-                  </li>
-                ))}
+                      {isRenaming ? (
+                        <form
+                          className="flex items-center gap-1 rounded-md px-2 py-1.5"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            commitRename();
+                          }}
+                        >
+                          <label className="sr-only" htmlFor={`rename-${conversation.id}`}>
+                            Rename conversation
+                          </label>
+                          <input
+                            id={`rename-${conversation.id}`}
+                            autoFocus
+                            value={draftTitle}
+                            onChange={(event) => setDraftTitle(event.target.value)}
+                            onBlur={commitRename}
+                            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+                          />
+                          <button
+                            type="submit"
+                            aria-label="Save title"
+                            className="flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent"
+                          >
+                            <Check aria-hidden className="size-4" />
+                          </button>
+                        </form>
+                      ) : (
+                        <div className="flex items-center">
+                          <Link
+                            href={`/c/${conversation.id}`}
+                            onClick={onNavigate}
+                            aria-current={
+                              conversation.id === activeConversationId ? "page" : undefined
+                            }
+                            className={cn(
+                              "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-accent",
+                              conversation.id === activeConversationId &&
+                                "bg-accent font-medium text-accent-foreground",
+                            )}
+                          >
+                            <MessageSquare
+                              aria-hidden
+                              className="size-4 shrink-0 text-muted-foreground"
+                            />
+                            <span className="truncate">{conversation.title}</span>
+                          </Link>
+                          <button
+                            type="button"
+                            aria-label={`Conversation actions for ${conversation.title}`}
+                            aria-haspopup="menu"
+                            aria-expanded={isMenuOpen}
+                            onClick={() => {
+                              setOpenMenuId(isMenuOpen ? null : conversation.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                          >
+                            <MoreHorizontal aria-hidden className="size-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      {isMenuOpen && !isRenaming ? (
+                        <div
+                          role="menu"
+                          aria-label={`Actions for ${conversation.title}`}
+                          className="absolute right-0 z-20 mt-1 flex w-48 flex-col rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+                        >
+                          {isConfirmingDelete ? (
+                            <>
+                              <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                                Delete this conversation and its messages?
+                              </p>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={handleDelete}
+                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-accent"
+                              >
+                                <Trash2 aria-hidden className="size-4" /> Yes, delete
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                              >
+                                <X aria-hidden className="size-4" /> Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setDraftTitle(conversation.title);
+                                  setRenamingId(conversation.id);
+                                }}
+                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                              >
+                                <Pencil aria-hidden className="size-4" /> Rename
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  update((current) =>
+                                    setMockConversationPinned(
+                                      current,
+                                      conversation.id,
+                                      !conversation.isPinned,
+                                    ),
+                                  );
+                                  closeMenu();
+                                }}
+                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                              >
+                                {conversation.isPinned ? (
+                                  <>
+                                    <PinOff aria-hidden className="size-4" /> Unpin
+                                  </>
+                                ) : (
+                                  <>
+                                    <Pin aria-hidden className="size-4" /> Pin
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  update((current) =>
+                                    setMockConversationArchived(
+                                      current,
+                                      conversation.id,
+                                      !isArchived,
+                                    ),
+                                  );
+                                  closeMenu();
+                                }}
+                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                              >
+                                {isArchived ? (
+                                  <>
+                                    <ArchiveRestore aria-hidden className="size-4" /> Unarchive
+                                  </>
+                                ) : (
+                                  <>
+                                    <Archive aria-hidden className="size-4" /> Archive
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => setConfirmDeleteId(conversation.id)}
+                                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-accent"
+                              >
+                                <Trash2 aria-hidden className="size-4" /> Delete
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           ))

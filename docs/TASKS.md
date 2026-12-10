@@ -448,10 +448,10 @@ Rules:
 - **Phase:** 03
 - **Priority:** P0
 - **Depends on:** MN-P03-002, MN-P02-006
-- **Status:** IN_PROGRESS
+- **Status:** REVIEW
 - **Description:** Add rename, pin/unpin, archive/unarchive, and delete actions with confirmation.
 - **Acceptance criteria:** Actions persist; ownership enforced; accessible dialogs; destructive action confirmation.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Sidebar rows now have an actions menu (aria-haspopup/expanded, role=menu/menuitem, Escape closes): inline rename with auto-focus + blur/Enter commit, pin/unpin, archive/unarchive, and delete requiring explicit in-menu confirmation (deleting the active conversation navigates home). Actions persist through the Phase 03 mock store (localStorage); server-side ownership enforcement already exists in MN-P02-006 APIs and will be wired to this UI with the gateway. Store operations are unit-tested (rename/pin/archive/delete in `chat-store.test.ts`). Actual runs: lint (one aria warning found and fixed), typecheck, 44 unit tests, and build all pass. Authenticated browser verification pending a database (ADR-021).
 - **Related files:** sidebar/conversation components, API clients
 
 ## MN-P03-004 — Implement Composer, Message List, and State Handling
