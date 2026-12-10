@@ -1,11 +1,11 @@
 # ModelNest — Project Progress
 
 - **Current version:** `0.1.0-alpha`
-- **Current phase:** Phase 01 — Project Foundation
-- **Last updated:** 2026-12-10 05:58 UTC
-- **Last verified Git commit:** `f018875` (`feat: project stracture`, branch `master`); Phase 01 changes are uncommitted
-- **Current active task:** none — Phase 01 foundation tasks are DONE or BLOCKED; next is unblocking MN-P01-007/008
-- **Last completed task:** `MN-P01-006` — Playwright End-to-End Harness
+- **Current phase:** Phase 03 — Chat Workspace (code-first, ADR-021)
+- **Last updated:** 2026-12-10 07:55 UTC
+- **Last verified Git commit:** Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence` @ `1a0cfa3`, pushed); per-task Phase 03 commits on that branch — see `git log`
+- **Current active task:** none — MN-P03-001…008 REVIEW, MN-P02-008/009 BLOCKED
+- **Last completed task:** `MN-P01-006` DONE; MN-P03-008 code-complete in REVIEW
 
 ## Verified Completed Work
 
@@ -53,24 +53,22 @@
 | Status | Count |
 |---|---:|
 | DONE | 24 |
-| REVIEW | 0 |
+| REVIEW | 15 |
 | IN_PROGRESS | 0 |
-| TODO | 54 |
-| BLOCKED | 2 |
+| TODO | 37 |
+| BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006). The 16 deferred tasks are outside the MVP and excluded from completion. Product features remain **0%**; only the Phase 01 foundation scaffold exists and is verified. MN-P01-007 and MN-P01-008 are BLOCKED pending Docker/PostgreSQL availability for live migration/compose verification.
+Derived active MVP task completion: **24 / 80 = 30.0%** (18 Phase 00 + MN-P01-001…006), plus 15 tasks in REVIEW (MN-P02-001…007 and MN-P03-001…008). The 16 deferred tasks are outside the MVP and excluded from completion. Phase 02 (auth/persistence) and Phase 03 (chat workspace UI with localStorage mock path) are implemented and unit/build/E2E-verified without a database; live database and authenticated-browser behavior remain unverified. MN-P01-007/008 and MN-P02-008/009 are BLOCKED pending Docker/PostgreSQL availability (ADR-021).
 
 ## Pending Features
 
-All product features are pending:
+Phase 02 and Phase 03 code are implemented in REVIEW (live DB verification pending). Remaining product work:
 
-- Phase 02 authentication and persistence.
-- Phase 03 chat workspace.
-- Phase 04 AI gateway and streaming.
+- Phase 04 AI gateway and streaming (replaces the Phase 03 mock path).
 - Phase 05 context and advanced chat.
 - Phase 06 settings and usage.
 - Phase 07 production readiness.
@@ -82,16 +80,18 @@ Phase 01 foundation is implemented except live PostgreSQL/Docker verification.
 
 - `MN-P01-007` — BLOCKED: Drizzle config/schema/migration generation done and `drizzle-kit check` passes, but applying migrations to a clean database and live connection test require Docker or PostgreSQL 16+, which are unavailable locally. An embedded-PostgreSQL verification attempt (outside the repo, in Temp) was interrupted by the owner, who then chose to skip live DB verification.
 - `MN-P01-008` — BLOCKED: development `docker-compose.yml` created but `docker compose config`/startup unverified because Docker is not installed.
-- Phase 02 depends on MN-P01-008; do not start Phase 02 until the owner decides to unblock or explicitly waive these gates.
+- `MN-P02-008` — BLOCKED: integration harness exists and correctly skips without a database (1 skipped); live auth/ownership API tests pending DB.
+- `MN-P02-009` — BLOCKED: restart-persistence verification pending DB.
+- Per ADR-021 the owner waived the live-DB gate for now (low-end PC, no Docker/PostgreSQL install) and instructed Phase 02 to proceed code-first. A clean-database migration run remains mandatory before any deployment/release claim.
 
 ## Test and Verification Results
 
 | Check | Result |
 |---|---|
 | Environment inspection | Executed; results recorded |
-| Application unit tests | Pass — 11/11 (`pnpm test`, Vitest, execution evidence in TASKS/TESTING) |
-| Application integration tests | Not available yet — Phase 02 (needs DB) |
-| Playwright E2E | Pass — 1/1 Chromium smoke (`pnpm test:e2e`, slow due to first dev compile) |
+| Application unit tests | Pass — 55/55 (`pnpm test`, Vitest) |
+| Application integration tests | Harness ready; 1 skipped without DB (`pnpm test:integration`) — live run pending |
+| Playwright E2E | Pass — 3/3 (unauthenticated `/` and `/c/[id]` → login; login render) |
 | Lint / typecheck / format | Pass — exit 0 each |
 | Build | Pass — `pnpm build` (Next.js 16.5.1); production smoke HTTP 200 |
 | Database migrations | Generated + `drizzle-kit check` pass; applying to a clean DB NOT verified (BLOCKED) |
@@ -133,11 +133,12 @@ Detailed issues: `docs/KNOWN_ISSUES.md`.
 
 ## Next Recommended Task
 
-**Unblock `MN-P01-007` + `MN-P01-008`** — install Docker Engine/Desktop (or PostgreSQL 16+), then:
+**Phase 04 — AI Gateway and Streaming (`MN-P04-001`)** proceeds code-first under ADR-021 on a new branch `feat/phase-04-ai-gateway`, replacing the Phase 03 mock path (ADR-019). Whenever a database becomes available, also unblock `MN-P01-007`/`MN-P01-008`/`MN-P02-008`/`MN-P02-009`:
 
 1. `docker compose config`
 2. `docker compose up` (db healthy, app starts)
-3. `pnpm db:migrate` against the clean compose database
-4. Record actual results and mark both tasks DONE with evidence.
+3. `pnpm db:migrate` against the clean database (migrations 0000–0003)
+4. `pnpm admin:provision`, then `pnpm test:integration`
+5. Record actual results; move MN-P02-001…007 REVIEW → DONE only with live evidence.
 
-Only then proceed to `MN-P02-001` (Better Auth schema). Do not start Phase 02 by silently waiving the Phase 01 gate; if the owner wants to waive or defer the gate, record that decision explicitly.
+Do not claim release readiness until the clean-database migration gate passes.

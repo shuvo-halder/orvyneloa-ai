@@ -7,10 +7,10 @@ This file is the concise operating contract for every AI coding agent. Detailed 
 ## Current Repository State
 
 - Version: `0.1.0-alpha`
-- Phase: Phase 01 — Project Foundation (in progress; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED on Docker/PostgreSQL availability)
-- Application implementation: foundation scaffold exists (Next.js app, Tailwind/shadcn tokens, env validation, Vitest + Playwright harnesses, Drizzle config + foundation migration). No product features yet.
+- Phase: Phase 03 — Chat Workspace (code-first per ADR-021; MN-P03-001…008 REVIEW). MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
+- Application implementation: foundation + Phase 02 auth/persistence code + Phase 03 chat workspace UI (responsive shell/sidebar, composer/message list, safe Markdown/Shiki, themes/shortcuts, localStorage mock persistence path per ADR-019). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021).
 - Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE).
-- Git: repository exists on branch `master` (last verified commit `f018875`); Phase 01 changes are uncommitted. Do not commit/push without authorization.
+- Git: branch `master`; Phase 01 committed as `e5d7e5d` (not pushed); Phase 02 changes uncommitted. Do not commit/push without authorization.
 - Read `node_modules/next/dist/docs/` before writing Next.js code; this Next.js version (16.5.1) has breaking changes from older versions.
 
 Authoritative live state is in `docs/PROGRESS.md` and `docs/HANDOVER.md`.
@@ -206,6 +206,7 @@ The next agent must not need this chat transcript or hidden reasoning. Documenta
 - Do not force push, destructively reset, or overwrite user work.
 - Do not initialize Git, commit, or push without user authorization.
 - The repository is currently not a Git repository.
+- Owner workflow (2026-12-10): develop on a dedicated feature branch per phase (currently `feat/phase-03-chat-workspace`, branched from `feat/phase-02-auth-persistence`); commit after each completed task/step on that branch; push when the phase is complete (owner instruction); the owner merges later.
 
 ## Out of Scope for the MVP
 

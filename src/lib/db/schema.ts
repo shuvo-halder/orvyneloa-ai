@@ -1,7 +1,9 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
+  customType,
   index,
   integer,
   jsonb,
@@ -11,17 +13,18 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { user } from "./auth-schema";
+
 /**
- * Foundation schema (MN-P01-007).
+ * Application schema (docs/DATABASE.md).
  *
- * Only auth-independent tables from docs/DATABASE.md are declared here so
- * the initial migration can be generated before Better Auth's generated
- * user schema is known (MN-P02-001). Conversations, messages, settings,
- * consents, usage logs, and summaries — which reference the auth user —
- * are added in Phase 02 with the generated auth schema.
+ * Foundation tables (MN-P01-007) plus auth-dependent tables added in
+ * Phase 02 against the generated Better Auth schema (MN-P02-001),
+ * whose `user.id` is a UUID.
  */
 
 export const providerAdapterKindEnum = pgEnum("provider_adapter_kind", [
@@ -113,5 +116,149 @@ export const aiModelsRelations = relations(aiModels, ({ one }) => ({
   provider: one(aiProviders, {
     fields: [aiModels.providerId],
     references: [aiProviders.id],
+  }),
+}));
+
+/**
+ * Conversations (MN-P02-006). `activeLeafMessageId` is added with the
+ * messages table in MN-P02-007 to avoid a forward FK reference.
+ */
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    selectedModelId: uuid("selected_model_id").references(() => aiModels.id, {
+      onDelete: "set null",
+    }),
+    systemPrompt: text("system_prompt"),
+    activeLeafMessageId: uuid("active_leaf_message_id").references((): AnyPgColumn => messages.id, {
+      onDelete: "set null",
+    }),
+    isPinned: boolean("is_pinned").notNull().default(false),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    index("conversations_user_archived_updated_idx").on(
+      table.userId,
+      table.archivedAt,
+      table.updatedAt,
+    ),
+    index("conversations_user_pinned_idx").on(table.userId, table.isPinned, table.updatedAt),
+    index("conversations_selected_model_idx").on(table.selectedModelId),
+  ],
+);
+
+export const conversationsRelations = relations(conversations, ({ one }) => ({
+  owner: one(user, {
+    fields: [conversations.userId],
+    references: [user.id],
+  }),
+  selectedModel: one(aiModels, {
+    fields: [conversations.selectedModelId],
+    references: [aiModels.id],
+  }),
+}));
+
+export const messageRoleEnum = pgEnum("message_role", ["user", "assistant", "system"]);
+
+export const messageStatusEnum = pgEnum("message_status", [
+  "pending",
+  "streaming",
+  "completed",
+  "interrupted",
+  "failed",
+  "cancelled",
+]);
+
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+
+/**
+ * Messages (MN-P02-007): self-referencing tree for branching (ADR-006),
+ * explicit lifecycle status, provider/model attribution snapshots,
+ * idempotency, and a generated full-text search vector (`simple`
+ * configuration for mixed Bengali/English/code content, ADR-012).
+ */
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id")
+      .notNull()
+      .references(() => conversations.id, { onDelete: "cascade" }),
+    parentMessageId: uuid("parent_message_id").references((): AnyPgColumn => messages.id, {
+      onDelete: "cascade",
+    }),
+    role: messageRoleEnum("role").notNull(),
+    content: text("content").notNull().default(""),
+    status: messageStatusEnum("status").notNull().default("pending"),
+    providerId: uuid("provider_id").references(() => aiProviders.id, {
+      onDelete: "set null",
+    }),
+    modelId: uuid("model_id").references(() => aiModels.id, { onDelete: "set null" }),
+    providerSlug: text("provider_slug"),
+    modelKey: text("model_key"),
+    inputTokensReported: integer("input_tokens_reported"),
+    outputTokensReported: integer("output_tokens_reported"),
+    inputTokensEstimated: integer("input_tokens_estimated"),
+    outputTokensEstimated: integer("output_tokens_estimated"),
+    idempotencyKey: text("idempotency_key"),
+    errorCategory: text("error_category"),
+    errorMessage: text("error_message"),
+    searchVector: tsvector("search_vector").generatedAlwaysAs(
+      sql`to_tsvector('simple', coalesce(content, ''))`,
+    ),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    index("messages_conversation_created_idx").on(table.conversationId, table.createdAt, table.id),
+    index("messages_parent_idx").on(table.parentMessageId),
+    uniqueIndex("messages_conversation_idempotency_unique")
+      .on(table.conversationId, table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    index("messages_active_status_idx")
+      .on(table.status)
+      .where(sql`${table.status} in ('pending', 'streaming')`),
+    index("messages_search_vector_gin_idx").using("gin", table.searchVector),
+    check(
+      "messages_user_content_nonempty",
+      sql`${table.role} <> 'user' or length(btrim(${table.content})) > 0`,
+    ),
+    check(
+      "messages_not_own_parent",
+      sql`${table.parentMessageId} is null or ${table.parentMessageId} <> ${table.id}`,
+    ),
+    check(
+      "messages_token_counts_nonnegative",
+      sql`${table.inputTokensReported} is null or ${table.inputTokensReported} >= 0`,
+    ),
+  ],
+);
+
+export const messagesRelations = relations(messages, ({ one, many }) => ({
+  conversation: one(conversations, {
+    fields: [messages.conversationId],
+    references: [conversations.id],
+  }),
+  parent: one(messages, {
+    fields: [messages.parentMessageId],
+    references: [messages.id],
+    relationName: "message_parent",
+  }),
+  children: many(messages, { relationName: "message_parent" }),
+  provider: one(aiProviders, {
+    fields: [messages.providerId],
+    references: [aiProviders.id],
+  }),
+  model: one(aiModels, {
+    fields: [messages.modelId],
+    references: [aiModels.id],
   }),
 }));

@@ -47,6 +47,8 @@ All notable changes to ModelNest are documented here. The format follows a human
 ### Added
 
 - Phase 01 foundation scaffold: Next.js 16.5.1 App Router application, strict TypeScript, ESLint/Prettier, Tailwind CSS 4.3.5 with shadcn/ui conventions and design tokens, Zod server environment validation, Vitest unit harness (11 tests), Playwright Chromium harness (1 smoke test), Drizzle ORM/Kit configuration with foundation schema and generated migration, and a development Docker Compose file. Live database migration and Docker validation remain blocked (MN-P01-007/008) because Docker/PostgreSQL are unavailable in the current environment.
+- Phase 02 code-first (ADR-021): Better Auth configuration with CLI-generated schema, idempotent administrator provisioning, login/logout UI and auth routes, server guards/proxy/origin validation, PostgreSQL-backed rate limiting, conversation/message schemas, repositories and APIs, plus an integration test harness. Live database verification remains pending (MN-P02-001…007 REVIEW; MN-P02-008/009 BLOCKED).
+- Phase 03 chat workspace (branch `feat/phase-03-chat-workspace`): responsive app shell, sidebar with grouping/search/management, composer and message list with streaming states, safe Markdown/Shiki rendering, themes/keyboard shortcuts, and a localStorage mock persistence path (ADR-019) pending the Phase 04 gateway. MN-P03-001…008 in REVIEW (live DB verification pending).
 
 ### Changed
 

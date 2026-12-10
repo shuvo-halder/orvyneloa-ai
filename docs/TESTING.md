@@ -387,3 +387,36 @@ Known tooling notes:
 - `next dev` automatically appended agent-rules blocks to `AGENTS.md`; retained intentionally.
 - Untracked `docs/gpt-plan.md` in the working tree was not created by this agent and was preserved untouched.
 
+## 13. Phase 02 Execution Evidence (2026-12-10, code-first per ADR-021)
+
+Owner decision (2026-12-10): the development PC is low-end; Docker/PostgreSQL will not be installed now. Phase 02 proceeded without live migrations. No result below claims a live database was used.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| `pnpm dlx auth@1.7.30 generate --adapter drizzle --dialect postgresql` | MN-P02-001 | Generated `src/lib/db/auth-schema.ts` (user/session/account/verification, UUID ids) |
+| `drizzle-kit generate` ×3 + `check` | MN-P02-001/006/007 | `0001_auth.sql`, `0002_conversations.sql`, `0003_messages.sql` generated; check passes. **Not applied to any database.** |
+| Provisioning script with short password | MN-P02-002 | Exit 1, policy message, password not printed |
+| `pnpm lint` / `typecheck` / `format:check` | MN-P02-001…007 | Exit 0 (after fixing TS `Headers|undefined`, Drizzle `or()` narrowing, `AnyPgColumn` circular refs, and one wrong test expectation) |
+| `pnpm test` (Vitest unit) | MN-P02-001…007 | **38/38 passed** (9 files) |
+| `pnpm test:e2e` (Playwright) | MN-P02-003/004 | **2/2 passed** (unauthenticated `/` → `/login`; login form render) |
+| `pnpm test:integration` | MN-P02-008 | **1 skipped** (no DB configured) — exit 0 reflects the skip, not a pass |
+| `pnpm build` | MN-P02-003…007 | Passed; routes include auth + conversations + messages APIs and proxy; warns on missing base URL/secret in build env |
+| Live sign-in/out, provisioning create, cross-owner API, restart persistence | MN-P02-003/004/006/008/009 | **NOT RUN — BLOCKED** (no database; ADR-021) |
+
+Release implication: migrations 0000–0003 must be applied to a clean PostgreSQL database and the integration scenarios in §5 executed before Phase 02 can be marked DONE or any deployment/release claim is made (Phase 07/08 gate).
+
+## 14. Phase 03 Execution Evidence (2026-12-10, code-first per ADR-021)
+
+Branch `feat/phase-03-chat-workspace` (from `feat/phase-02-auth-persistence`); per-task commits `a29e300`, `52b5fd4`, `3e96c24`, `e947800`, `4dc69f8`, `4c80992`, plus the gate commit.
+
+| Command / check | Task(s) | Actual result |
+|---|---|---|
+| `pnpm format/lint/typecheck` | MN-P03-001…008 | Exit 0 (fixed along the way: JSX file extension, react-hooks setState-in-effect via external stores, duplicate search IDs, ternary syntax, aria warning) |
+| `pnpm test` (Vitest unit) | MN-P03-001…007 | **55/55 passed** (grouping/search, mock CRUD + reload round-trip, composer keydown, mock chunking, Markdown XSS/link/image/code safety) |
+| `pnpm test:integration` | MN-P02-008 | 1 skipped (no DB) |
+| `pnpm build` | MN-P03-001…008 | Passed; routes include `/c/[conversationId]`, `/login`, auth/conversations/messages APIs, proxy |
+| `pnpm test:e2e` (Playwright) | MN-P03-008 | **3/3 passed** (unauth `/` → login, unauth `/c/[id]` → login, login render) |
+| Authenticated visual/responsive/keyboard checks | MN-P03-001…008 | **NOT RUN** — requires database-backed session (ADR-021); tasks in REVIEW |
+
+
+

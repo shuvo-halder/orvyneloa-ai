@@ -1,0 +1,348 @@
+import { and, asc, eq } from "drizzle-orm";
+
+import { ResourceNotFoundError } from "@/lib/auth/guards";
+import type { Db } from "@/lib/db/client";
+import { conversations, messages } from "@/lib/db/schema";
+
+/**
+ * Message repository (MN-P02-007).
+ *
+ * Messages form a self-referencing tree per conversation (ADR-006).
+ * Every operation verifies conversation ownership through the
+ * conversations table. Streaming lifecycle orchestration lives in
+ * Phase 04; this module provides persistence primitives and the
+ * status-transition rules they must obey.
+ */
+
+export type MessageRow = typeof messages.$inferSelect;
+export type MessageStatus = MessageRow["status"];
+export type MessageRole = MessageRow["role"];
+
+export const MESSAGE_STATUS_TRANSITIONS: Record<MessageStatus, readonly MessageStatus[]> = {
+  pending: ["streaming", "failed", "cancelled"],
+  streaming: ["completed", "interrupted", "failed", "cancelled"],
+  completed: [],
+  interrupted: [],
+  failed: [],
+  cancelled: [],
+};
+
+export function canTransitionMessageStatus(from: MessageStatus, to: MessageStatus): boolean {
+  return MESSAGE_STATUS_TRANSITIONS[from].includes(to);
+}
+
+export function assertMessageStatusTransition(from: MessageStatus, to: MessageStatus): void {
+  if (!canTransitionMessageStatus(from, to)) {
+    throw new Error(`Invalid message status transition: ${from} -> ${to}.`);
+  }
+}
+
+export interface SerializedMessage {
+  id: string;
+  conversationId: string;
+  parentMessageId: string | null;
+  role: MessageRole;
+  content: string;
+  status: MessageStatus;
+  providerId: string | null;
+  modelId: string | null;
+  providerSlug: string | null;
+  modelKey: string | null;
+  inputTokensReported: number | null;
+  outputTokensReported: number | null;
+  inputTokensEstimated: number | null;
+  outputTokensEstimated: number | null;
+  errorCategory: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export function serializeMessage(row: MessageRow): SerializedMessage {
+  return {
+    id: row.id,
+    conversationId: row.conversationId,
+    parentMessageId: row.parentMessageId,
+    role: row.role,
+    content: row.content,
+    status: row.status,
+    providerId: row.providerId,
+    modelId: row.modelId,
+    providerSlug: row.providerSlug,
+    modelKey: row.modelKey,
+    inputTokensReported: row.inputTokensReported,
+    outputTokensReported: row.outputTokensReported,
+    inputTokensEstimated: row.inputTokensEstimated,
+    outputTokensEstimated: row.outputTokensEstimated,
+    errorCategory: row.errorCategory,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    completedAt: row.completedAt?.toISOString() ?? null,
+  };
+}
+
+async function assertOwnedConversation(
+  db: Db,
+  userId: string,
+  conversationId: string,
+): Promise<void> {
+  const [conversation] = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  if (!conversation) {
+    throw new ResourceNotFoundError();
+  }
+}
+
+async function assertParentInConversation(
+  db: Db,
+  conversationId: string,
+  parentMessageId: string | null,
+): Promise<void> {
+  if (!parentMessageId) return;
+
+  const [parent] = await db
+    .select({ id: messages.id, conversationId: messages.conversationId })
+    .from(messages)
+    .where(eq(messages.id, parentMessageId))
+    .limit(1);
+
+  if (!parent || parent.conversationId !== conversationId) {
+    throw new ResourceNotFoundError();
+  }
+}
+
+export interface CreateUserMessageInput {
+  conversationId: string;
+  content: string;
+  parentMessageId?: string | null;
+  idempotencyKey?: string | null;
+}
+
+export async function createUserMessage(
+  db: Db,
+  userId: string,
+  input: CreateUserMessageInput,
+): Promise<MessageRow> {
+  await assertOwnedConversation(db, userId, input.conversationId);
+  await assertParentInConversation(db, input.conversationId, input.parentMessageId ?? null);
+
+  const now = new Date();
+  const [row] = await db
+    .insert(messages)
+    .values({
+      conversationId: input.conversationId,
+      parentMessageId: input.parentMessageId ?? null,
+      role: "user",
+      content: input.content,
+      status: "completed",
+      completedAt: now,
+      idempotencyKey: input.idempotencyKey ?? null,
+    })
+    .returning();
+
+  await db
+    .update(conversations)
+    .set({ lastMessageAt: now, activeLeafMessageId: row?.id ?? null })
+    .where(eq(conversations.id, input.conversationId));
+
+  return row as MessageRow;
+}
+
+export interface CreateAssistantMessageInput {
+  conversationId: string;
+  parentMessageId?: string | null;
+  providerId?: string | null;
+  modelId?: string | null;
+  providerSlug?: string | null;
+  modelKey?: string | null;
+}
+
+export async function createAssistantMessage(
+  db: Db,
+  userId: string,
+  input: CreateAssistantMessageInput,
+): Promise<MessageRow> {
+  await assertOwnedConversation(db, userId, input.conversationId);
+  await assertParentInConversation(db, input.conversationId, input.parentMessageId ?? null);
+
+  const [row] = await db
+    .insert(messages)
+    .values({
+      conversationId: input.conversationId,
+      parentMessageId: input.parentMessageId ?? null,
+      role: "assistant",
+      content: "",
+      status: "pending",
+      providerId: input.providerId ?? null,
+      modelId: input.modelId ?? null,
+      providerSlug: input.providerSlug ?? null,
+      modelKey: input.modelKey ?? null,
+    })
+    .returning();
+
+  return row as MessageRow;
+}
+
+/** All messages in a conversation, chronological (full tree history). */
+export async function listConversationMessages(
+  db: Db,
+  userId: string,
+  conversationId: string,
+): Promise<MessageRow[]> {
+  await assertOwnedConversation(db, userId, conversationId);
+
+  return db
+    .select()
+    .from(messages)
+    .where(eq(messages.conversationId, conversationId))
+    .orderBy(asc(messages.createdAt), asc(messages.id));
+}
+
+/**
+ * Walk from a leaf message to the root, returning the active branch in
+ * chronological order. Throws ResourceNotFoundError for foreign leaves.
+ */
+export async function getMessagePath(
+  db: Db,
+  userId: string,
+  leafMessageId: string,
+): Promise<MessageRow[]> {
+  const owned = await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(eq(messages.id, leafMessageId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  const first = owned[0]?.message;
+  if (!first) {
+    throw new ResourceNotFoundError();
+  }
+
+  const path: MessageRow[] = [first];
+  let cursor: MessageRow | undefined = first;
+
+  while (cursor?.parentMessageId) {
+    const parentId: string = cursor.parentMessageId;
+    const [parent] = await db.select().from(messages).where(eq(messages.id, parentId)).limit(1);
+
+    if (!parent || parent.conversationId !== first.conversationId) {
+      throw new ResourceNotFoundError();
+    }
+
+    path.push(parent);
+    cursor = parent;
+  }
+
+  return path.reverse();
+}
+
+/** Active branch for a conversation (empty when no leaf is set). */
+export async function getActiveBranchMessages(
+  db: Db,
+  userId: string,
+  conversationId: string,
+): Promise<MessageRow[]> {
+  const [conversation] = await db
+    .select({ activeLeafMessageId: conversations.activeLeafMessageId })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  if (!conversation) {
+    throw new ResourceNotFoundError();
+  }
+  if (!conversation.activeLeafMessageId) {
+    return [];
+  }
+
+  return getMessagePath(db, userId, conversation.activeLeafMessageId);
+}
+
+export async function updateAssistantContent(
+  db: Db,
+  userId: string,
+  messageId: string,
+  content: string,
+): Promise<MessageRow> {
+  const [owned] = await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(eq(messages.id, messageId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  const current = owned?.message;
+  if (!current || current.role !== "assistant") {
+    throw new ResourceNotFoundError();
+  }
+
+  const [row] = await db
+    .update(messages)
+    .set({ content })
+    .where(eq(messages.id, messageId))
+    .returning();
+
+  return row as MessageRow;
+}
+
+export interface FinalizeAssistantInput {
+  status: Extract<MessageStatus, "completed" | "interrupted" | "failed" | "cancelled">;
+  content?: string;
+  inputTokensReported?: number | null;
+  outputTokensReported?: number | null;
+  inputTokensEstimated?: number | null;
+  outputTokensEstimated?: number | null;
+  errorCategory?: string | null;
+  errorMessage?: string | null;
+}
+
+export async function finalizeAssistantMessage(
+  db: Db,
+  userId: string,
+  messageId: string,
+  input: FinalizeAssistantInput,
+): Promise<MessageRow> {
+  const [owned] = await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(eq(messages.id, messageId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  const current = owned?.message;
+  if (!current || current.role !== "assistant") {
+    throw new ResourceNotFoundError();
+  }
+
+  assertMessageStatusTransition(current.status, input.status);
+
+  const now = new Date();
+  const [row] = await db
+    .update(messages)
+    .set({
+      status: input.status,
+      content: input.content ?? current.content,
+      inputTokensReported: input.inputTokensReported ?? current.inputTokensReported,
+      outputTokensReported: input.outputTokensReported ?? current.outputTokensReported,
+      inputTokensEstimated: input.inputTokensEstimated ?? current.inputTokensEstimated,
+      outputTokensEstimated: input.outputTokensEstimated ?? current.outputTokensEstimated,
+      errorCategory: input.errorCategory ?? current.errorCategory,
+      errorMessage: input.errorMessage ?? current.errorMessage,
+      completedAt: input.status === "completed" ? now : current.completedAt,
+      updatedAt: now,
+    })
+    .where(eq(messages.id, messageId))
+    .returning();
+
+  await db
+    .update(conversations)
+    .set({ lastMessageAt: now, activeLeafMessageId: messageId })
+    .where(eq(conversations.id, current.conversationId));
+
+  return row as MessageRow;
+}

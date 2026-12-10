@@ -670,3 +670,37 @@ Avoids fabricated eligibility and unexpected context transmission or charges.
 - The owner must perform verification before external use.
 - PROVIDERS.md must be updated with real evidence.
 - Auto mode has no external candidates until verification.
+
+---
+
+## ADR-021 — Defer Live Database Verification; Phase 02 Code-First
+
+- Date: 2026-12-10
+- Status: Accepted
+- Decision ID: ADR-021
+
+### Context
+
+The development PC is low-end. The owner explicitly declined to install Docker or PostgreSQL now and instructed that Phase 02 may begin without running live migrations. MN-P01-007 and MN-P01-008 are therefore BLOCKED on environment, not on implementation quality: Drizzle config/schema/migration generation and `drizzle-kit check` pass, but clean-database application and `docker compose config` have not been executed.
+
+### Options Considered
+
+1. Stop and wait for Docker/PostgreSQL installation before any Phase 02 work.
+2. Block Phase 02 indefinitely on the Phase 01 gate.
+3. Proceed code-first in Phase 02, keep live-verification tasks BLOCKED, and verify migrations/compose later on a suitable environment (owner PC upgrade, VPS, or CI).
+
+### Decision
+
+Proceed with Phase 02 implementation without live database verification. Keep MN-P01-007/008 BLOCKED, mark DB-dependent Phase 02 verification honestly as pending, and verify all migrations against a clean PostgreSQL database before any deployment or release claim.
+
+### Reason
+
+The application code, schemas, and migrations can be generated and compile/unit-tested without a local database. Blocking all development on a low-end PC would stall the project without improving correctness, provided no verification result is fabricated.
+
+### Consequences
+
+- Phase 02 tasks requiring a live database cannot be marked DONE; they remain REVIEW/BLOCKED for their verification criteria.
+- Integration/E2E persistence tests are deferred until a database is available.
+- A clean-database migration run is a hard gate before Phase 07/08 release.
+- When a database becomes available, run `docker compose up` (or provision PostgreSQL 16+), `pnpm db:migrate`, and record actual results before closing MN-P01-007/008.
+

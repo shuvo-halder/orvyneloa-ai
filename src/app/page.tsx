@@ -1,16 +1,20 @@
-import { Button } from "@/components/ui/button";
+import { WorkspaceShell } from "@/components/layout/workspace-shell";
+import { requireSessionUser } from "@/lib/auth/guards";
 
-export default function HomePage() {
+export default async function HomePage() {
+  await requireSessionUser();
+
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col items-start justify-center gap-4 px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">ModelNest</h1>
-      <p className="text-muted-foreground">All your AI models. One workspace.</p>
-      <p className="text-sm text-muted-foreground">
-        Phase 01 foundation scaffold. Chat features are not implemented yet.
-      </p>
-      <Button disabled aria-disabled="true">
-        New chat (coming in Phase 03)
-      </Button>
-    </main>
+    <WorkspaceShell>
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col items-start justify-center gap-3 px-4 py-8">
+        <h2 className="text-2xl font-semibold tracking-tight">
+          All your AI models. One workspace.
+        </h2>
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+          Select a conversation from the sidebar, or start a new chat. This Phase 03 preview uses
+          clearly labeled mock data stored in your browser.
+        </p>
+      </div>
+    </WorkspaceShell>
   );
 }
