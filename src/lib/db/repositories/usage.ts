@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte, lte } from "drizzle-orm";
 
 import type { Db } from "@/lib/db/client";
 import { usageLogs } from "@/lib/db/schema";
@@ -63,11 +63,28 @@ export interface UsageSummary {
   failedCount: number;
 }
 
-export async function summarizeUsage(db: Db, userId: string): Promise<UsageSummary[]> {
+export interface UsageFilter {
+  from?: Date;
+  to?: Date;
+  providerSlug?: string;
+  status?: UsageStatus;
+}
+
+export async function summarizeUsage(
+  db: Db,
+  userId: string,
+  filter: UsageFilter = {},
+): Promise<UsageSummary[]> {
+  const conditions = [eq(usageLogs.userId, userId)];
+  if (filter.from) conditions.push(gte(usageLogs.createdAt, filter.from));
+  if (filter.to) conditions.push(lte(usageLogs.createdAt, filter.to));
+  if (filter.providerSlug) conditions.push(eq(usageLogs.providerSlug, filter.providerSlug));
+  if (filter.status) conditions.push(eq(usageLogs.status, filter.status));
+
   const rows = await db
     .select()
     .from(usageLogs)
-    .where(eq(usageLogs.userId, userId))
+    .where(and(...conditions))
     .orderBy(desc(usageLogs.createdAt))
     .limit(500);
 

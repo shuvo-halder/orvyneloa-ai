@@ -757,10 +757,10 @@ Rules:
 - **Phase:** 06
 - **Priority:** P0
 - **Depends on:** MN-P04-009, MN-P06-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Build usage overview with reported/estimated distinction, latency, errors, and provider quota evidence.
 - **Acceptance criteria:** No invented quotas; distinct labels; bounded date range; tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `GET /api/usage` now parses a validated query (status/provider/limit), resolves a bounded window via `resolveUsageWindow` (default 30d, max 90d — unit-tested in MN-P06-001 suite), filters summary + recent queries in SQL, and returns window bounds. `/settings/usage` page offers 7/30/90-day range and status filters, a per-provider/model summary table with Reported vs Estimated columns always separate, failed counts, and recent rows showing status/error category/latency with quota shown only when `quotaMetadata` exists ("not reported" otherwise — nothing invented). Lint/typecheck/build pass (usage route present). Live rows pending a DB (ADR-021).
 - **Related files:** usage page/API, `usage_logs`, tests
 
 ## MN-P06-006 — Implement Privacy Export/Deletion and Settings Phase Gate
