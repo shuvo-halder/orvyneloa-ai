@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, lt } from "drizzle-orm";
 
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
@@ -288,6 +288,101 @@ export async function updateAssistantContent(
     .returning();
 
   return row as MessageRow;
+}
+
+/** Find a user message by its idempotency key within a conversation. */
+export async function findUserMessageByIdempotencyKey(
+  db: Db,
+  conversationId: string,
+  idempotencyKey: string,
+): Promise<MessageRow | null> {
+  const [row] = await db
+    .select()
+    .from(messages)
+    .where(
+      and(eq(messages.conversationId, conversationId), eq(messages.idempotencyKey, idempotencyKey)),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
+/** First assistant reply created for a user message (by parent). */
+export async function findAssistantReplyForUserMessage(
+  db: Db,
+  userMessageId: string,
+): Promise<MessageRow | null> {
+  const [row] = await db
+    .select()
+    .from(messages)
+    .where(and(eq(messages.parentMessageId, userMessageId), eq(messages.role, "assistant")))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
+    .limit(1);
+
+  return row ?? null;
+}
+
+/** Transition an assistant message's status with lifecycle enforcement. */
+export async function transitionAssistantMessage(
+  db: Db,
+  userId: string,
+  messageId: string,
+  to: MessageStatus,
+  content?: string,
+): Promise<MessageRow> {
+  const [owned] = await db
+    .select({ message: messages })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(eq(messages.id, messageId), eq(conversations.userId, userId)))
+    .limit(1);
+
+  const current = owned?.message;
+  if (!current || current.role !== "assistant") {
+    throw new ResourceNotFoundError();
+  }
+
+  assertMessageStatusTransition(current.status, to);
+
+  const [row] = await db
+    .update(messages)
+    .set({
+      status: to,
+      ...(content !== undefined ? { content } : {}),
+      completedAt: to === "completed" ? new Date() : current.completedAt,
+    })
+    .where(eq(messages.id, messageId))
+    .returning();
+
+  return row as MessageRow;
+}
+
+/**
+ * Reconcile stale `streaming` messages to `interrupted` (MN-P04-007).
+ * A stream still marked streaming long after its last update belongs
+ * to a dead request/process; partial content is preserved and the
+ * message is never marked completed.
+ */
+export async function reconcileStaleStreamingMessages(
+  db: Db,
+  olderThanMinutes = 5,
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - olderThanMinutes * 60 * 1000);
+  const stale = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.status, "streaming"), lt(messages.updatedAt, cutoff)));
+
+  if (stale.length === 0) return 0;
+
+  const ids = stale.map((row) => row.id);
+  await db
+    .update(messages)
+    .set({ status: "interrupted", errorCategory: "stream_interrupted", updatedAt: now })
+    .where(inArray(messages.id, ids));
+
+  return ids.length;
 }
 
 export interface FinalizeAssistantInput {

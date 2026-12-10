@@ -5,8 +5,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Menu, Monitor, Moon, PanelLeft, Sun, X } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { ModelSelector } from "@/components/chat/model-selector";
 import { Sidebar } from "@/components/sidebar/sidebar";
-import { MOCK_MODELS, createMockConversation } from "@/lib/chat/mock-store";
+import { createMockConversation } from "@/lib/chat/mock-store";
 import { MockStoreProvider, useMockStore } from "@/lib/chat/use-mock-store";
 import { useTheme, type ThemePreference } from "@/lib/theme/theme-provider";
 import { cn } from "@/lib/utils";
@@ -70,7 +71,6 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
   const { update } = useMockStore();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [modelId, setModelId] = useState<string>("mock-fast");
 
   useEffect(() => {
     if (mobileOpen) {
@@ -192,21 +192,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             {headerTitle ?? "ModelNest"}
           </h1>
 
-          <label className="sr-only" htmlFor="model-selector">
-            Model
-          </label>
-          <select
-            id="model-selector"
-            value={modelId}
-            onChange={(event) => setModelId(event.target.value)}
-            className="h-10 max-w-44 truncate rounded-md border border-input bg-background px-2 text-sm sm:max-w-none"
-          >
-            {MOCK_MODELS.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.label}
-              </option>
-            ))}
-          </select>
+          <ModelSelector />
 
           <ThemeToggleButton />
           <SignOutButton />

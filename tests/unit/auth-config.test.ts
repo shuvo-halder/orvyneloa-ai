@@ -15,7 +15,8 @@ describe("betterAuth configuration (MN-P02-001)", () => {
     expect(auth.options.emailAndPassword?.enabled).toBe(true);
     expect(auth.options.emailAndPassword?.disableSignUp).toBe(true);
     expect(auth.options.advanced?.database?.generateId).toBe("uuid");
-    // Importing better-auth is slow on low-end machines; keep the
-    // assertion identical and only widen the timeout.
-  }, 30_000);
+    // Importing better-auth is slow on low-end machines (especially
+    // under parallel workers); keep the assertion identical and only
+    // widen the timeout.
+  }, 60_000);
 });

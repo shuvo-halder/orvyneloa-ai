@@ -278,5 +278,44 @@ Final re-validation highlights:
 - Live DB verification backlog unchanged: MN-P01-007/008, MN-P02-008/009 BLOCKED; MN-P02/MN-P03 REVIEW tasks await clean-database + authenticated-browser evidence.
 - Owner merges feature branches into `master` later.
 
+---
+
+## Session 2026-12-10 — Orvyneloa README on Master and Phase 04 AI Gateway
+
+- **Date/time:** 2026-12-10 ≈08:00–09:12 UTC
+- **Agent/model:** OpenCode coding agent using Muse Ember 1.1 Free
+- **Phases:** README rename (master) + Phase 04 — AI Gateway and Streaming (branch `feat/phase-04-ai-gateway`)
+- **Task IDs:** `MN-P04-001`…`MN-P04-009` (all REVIEW, code-first per ADR-021)
+
+### GitHub / README (master)
+
+- GitHub repo inspected via API (no `gh` CLI locally): public `shuvo-halder/orvyneloa-ai`, description already names **Orvyneloa**, homepage `orvyneloa.omeluvo.online`, default branch `master`.
+- Owner had merged PR #1 (Phase 02) and PR #2 (Phase 03) into remote `master`; local push was rejected (non-fast-forward), so remote was fetched and merged cleanly (`1570bf8`), README rewritten as Orvyneloa with accurate merged status, committed `84096d0` + `7656e04`, pushed. Internal codename ModelNest remains in code/docs pending a full-rename decision (recorded in AGENTS.md).
+
+### Phase 04 Work Performed (per task, per-task commits)
+
+- MN-P04-001 (`2163a95`): provider adapter contract + normalized events/errors/usage types.
+- MN-P04-002 (`191ce15` + docs `ae20073`): deterministic mock provider (chunks, injected failures, cancellation).
+- MN-P04-004 (`0f7307a`): registry (mock enabled, external disabled/no models) + `user_settings`/`provider_consents`/`usage_logs` schema, migration `0004_phase04_core`.
+- MN-P04-005 (`687c137`): fail-closed eligibility (30-day pricing freshness) + auto selection.
+- MN-P04-003 (`e582419`): OpenAI-compatible adapter on Vercel AI SDK 7.1.3 (allowlist validation, safe error normalization; mock-fetch tests only).
+- MN-P04-006 (`5883218`): context builder/token estimator, streaming runner, SSE `/api/chat` orchestrator (lifecycle, idempotency, checkpoints, attribution, usage rows).
+- MN-P04-007 (`d0e5940` docs): cancellation/idle-timeout/stale reconciliation/pre-stream-only fallback evidence.
+- MN-P04-008 (`e711b5f`): `/api/models`, `/api/providers`, consent endpoints, `/api/settings`, model selector, providers settings page, real SSE chat path for DB conversations (mock-* IDs keep preview).
+- MN-P04-009: `GET /api/usage` + gate (this entry's commit).
+
+### Tests Executed (actual results)
+
+- Lint/typecheck/format:check exit 0 at gate (CRLF churn normalized; fetch-effect lint resolved with justified disables; auth-config test timeout widened 30s→60s — passes alone in 17s, timed out once under parallel contention; assertions unchanged).
+- `pnpm test` — 94/94 passed. `pnpm test:integration` — 1 skipped (no DB). `pnpm test:e2e` — 3/3 passed. `pnpm build` — passed.
+- No external provider contacted; no migration applied to any database.
+
+### Remaining Work
+
+- Phase 05 (`MN-P05-001…`) on `feat/phase-05-context-advanced`.
+- Live DB verification backlog unchanged (MN-P01-007/008, MN-P02-008/009 BLOCKED; all Phase 02–04 REVIEW tasks await clean-database + authenticated evidence).
+- Owner merges `feat/phase-04-ai-gateway` into `master` later. Preserve untracked `docs/gpt-plan.md`.
+
+
 
 

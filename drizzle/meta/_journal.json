@@ -29,6 +29,13 @@
       "when": 1796885562468,
       "tag": "0003_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796890963501,
+      "tag": "0004_phase04_core",
+      "breakpoints": true
     }
   ]
 }

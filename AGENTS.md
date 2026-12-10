@@ -7,10 +7,10 @@ This file is the concise operating contract for every AI coding agent. Detailed 
 ## Current Repository State
 
 - Version: `0.1.0-alpha`
-- Phase: Phase 03 — Chat Workspace (code-first per ADR-021; MN-P03-001…008 REVIEW). MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
-- Application implementation: foundation + Phase 02 auth/persistence code + Phase 03 chat workspace UI (responsive shell/sidebar, composer/message list, safe Markdown/Shiki, themes/shortcuts, localStorage mock persistence path per ADR-019). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021).
+- Phase: Phase 04 — AI Gateway and Streaming (code-first per ADR-021; MN-P04-001…009 REVIEW). MN-P03-001…008 REVIEW, MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
+- Application implementation: foundation + Phase 02 auth/persistence + Phase 03 chat workspace UI + Phase 04 AI gateway (adapter contract, mock provider, Vercel AI SDK OpenAI-compatible adapter disabled/unconfigured, fail-closed eligibility, SSE `/api/chat` orchestrator, model selector/consent APIs, usage logging). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021). Public project name is Orvyneloa (README/GitHub); internal codename ModelNest remains in code/docs pending a full-rename decision.
 - Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE).
-- Git: branch `master`; Phase 01 committed as `e5d7e5d` (not pushed); Phase 02 changes uncommitted. Do not commit/push without authorization.
+- Git: `master` contains merged Phases 00–03 + Orvyneloa README (`7656e04`, pushed); active branch `feat/phase-04-ai-gateway` with per-task commits. Do not push or merge without owner instruction (phase-complete push is the current instruction).
 - Read `node_modules/next/dist/docs/` before writing Next.js code; this Next.js version (16.5.1) has breaking changes from older versions.
 
 Authoritative live state is in `docs/PROGRESS.md` and `docs/HANDOVER.md`.

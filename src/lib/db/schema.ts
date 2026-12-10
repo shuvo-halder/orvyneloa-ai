@@ -242,6 +242,91 @@ export const messages = pgTable(
   ],
 );
 
+export const themeEnum = pgEnum("theme", ["system", "light", "dark"]);
+
+export const usageStatusEnum = pgEnum("usage_status", [
+  "success",
+  "cancelled",
+  "interrupted",
+  "failed",
+]);
+
+/** Per-user settings (MN-P04-004 schema; UI lands in Phase 06). */
+export const userSettings = pgTable("user_settings", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  defaultProviderId: uuid("default_provider_id").references(() => aiProviders.id, {
+    onDelete: "set null",
+  }),
+  defaultModelId: uuid("default_model_id").references(() => aiModels.id, {
+    onDelete: "set null",
+  }),
+  systemPrompt: text("system_prompt"),
+  contextTokenLimit: integer("context_token_limit"),
+  maxOutputTokens: integer("max_output_tokens"),
+  theme: themeEnum("theme").notNull().default("system"),
+  freeOnly: boolean("free_only").notNull().default(true),
+  fallbackEnabled: boolean("fallback_enabled").notNull().default(false),
+  fallbackConsentedAt: timestamp("fallback_consented_at", { withTimezone: true }),
+  ...timestamps,
+});
+
+/** Explicit per-provider consent to transmit conversation context. */
+export const providerConsents = pgTable(
+  "provider_consents",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    providerId: uuid("provider_id")
+      .notNull()
+      .references(() => aiProviders.id, { onDelete: "cascade" }),
+    consentedAt: timestamp("consented_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [unique("provider_consents_user_provider_unique").on(table.userId, table.providerId)],
+);
+
+/** Request-level usage evidence (MN-P04-009 logging writes here). */
+export const usageLogs = pgTable(
+  "usage_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, {
+      onDelete: "set null",
+    }),
+    messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+    requestId: uuid("request_id").notNull(),
+    providerId: uuid("provider_id").references(() => aiProviders.id, {
+      onDelete: "set null",
+    }),
+    modelId: uuid("model_id").references(() => aiModels.id, { onDelete: "set null" }),
+    providerSlug: text("provider_slug"),
+    modelKey: text("model_key"),
+    status: usageStatusEnum("status").notNull(),
+    errorCategory: text("error_category"),
+    inputTokensReported: integer("input_tokens_reported"),
+    outputTokensReported: integer("output_tokens_reported"),
+    inputTokensEstimated: integer("input_tokens_estimated"),
+    outputTokensEstimated: integer("output_tokens_estimated"),
+    latencyMs: integer("latency_ms"),
+    quotaMetadata: jsonb("quota_metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("usage_logs_user_created_idx").on(table.userId, table.createdAt),
+    index("usage_logs_provider_model_created_idx").on(
+      table.providerSlug,
+      table.modelKey,
+      table.createdAt,
+    ),
+  ],
+);
+
 export const messagesRelations = relations(messages, ({ one, many }) => ({
   conversation: one(conversations, {
     fields: [messages.conversationId],

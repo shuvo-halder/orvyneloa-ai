@@ -3,7 +3,7 @@
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
 - Phase: 00 — Planning and Documentation
-- Status summary: **24 DONE, 0 IN_PROGRESS, 15 REVIEW, 37 TODO, 4 BLOCKED, 16 DEFERRED**
+- Status summary: **24 DONE, 0 IN_PROGRESS, 24 REVIEW, 28 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
 - Total tracked tasks: **96**
@@ -518,10 +518,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P03-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Define provider-independent request, stream event, usage, finish, and error contracts.
 - **Acceptance criteria:** No React/repository imports in adapters; types narrow; cancellation signal supported; documented.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/providers/types.ts` defines `ProviderAdapter.streamChat(request, signal): AsyncIterable<ProviderEvent>` with discriminated delta/usage/finish/error events, `NormalizedProviderError` codes (auth/rate-limit/quota/timeout/content-policy/invalid/unavailable/network/cancelled/unknown), reported-vs-estimated `ProviderUsage`, `ProviderChatRequest`, and registry metadata types (`ProviderDefinition`, `ModelDefinition`, `PricingStatus`). The module imports nothing (no React/Next/repository code). Unit tests cover the `providerError` helper; lint/typecheck exit 0 and full suite passes (57 tests). Live provider behavior is covered by MN-P04-002/003 tests.
 - **Related files:** `src/lib/ai/providers/`, `src/types/`
 
 ## MN-P04-002 — Implement Deterministic Mock Provider
@@ -529,10 +529,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement mock streaming, usage, delay, cancellation, and failure modes.
 - **Acceptance criteria:** Fully deterministic; no network; tests cover completion/error/cancel; mock data labeled.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/providers/mock.ts` (`MockProviderAdapter`, slug `mock`): deterministic reply from the last user message, fixed-size delta chunks with no timers/network/randomness, usage (synthetic reported counts via test hooks) then `finish/stop`; `mock.failAtChunk` injects a normalized error; aborted signal yields a single `cancelled` error. Tests (`tests/unit/mock-provider.test.ts`, 5 tests): determinism, delta reassembly, usage-before-finish, injected quota error without finish, pre-aborted cancellation, last-user-message selection. Lint/typecheck exit 0; targeted tests 5/5 pass. Delay injection intentionally omitted (no wall-clock dependence in tests).
 - **Related files:** `src/lib/ai/providers/mock/`, tests
 
 ## MN-P04-003 — Implement OpenAI-Compatible Adapter
@@ -540,10 +540,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-001
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement an allowlisted HTTPS OpenAI-compatible adapter with normalized streaming/errors and server-only credentials.
 - **Acceptance criteria:** Endpoint validation; no arbitrary URL; timeout/cancel; safe error mapping; tests use a local mock server only.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/providers/openai-compatible.ts` built on Vercel AI SDK 7.1.3 + `@ai-sdk/openai-compatible` 3.0.102 (installed types inspected: `createOpenAICompatible` settings incl. custom `fetch`, `fullStream` part shapes `text-delta.text`/`finish-step.usage`/`finish.finishReason`). Config validation requires HTTPS base URL, no embedded credentials/fragment, non-empty host allowlist containing the URL host, and a non-empty server-side key — no arbitrary/user URLs (ADR-010). `normalizeProviderSdkError` maps status/keywords to safe codes (auth, rate-limit vs quota, content-policy, invalid, timeout, unavailable, cancelled abort) without forwarding upstream messages. Tests use an injected mock `fetch` only (no network): config rejection cases, SSE deltas+usage+finish reassembly with Authorization assertion, and a 401 case proving the secret is not leaked. Lint/typecheck exit 0; targeted tests 5/5 pass. No external provider is configured or enabled (ADR-020).
 - **Related files:** `src/lib/ai/providers/openai-compatible/`, env config, tests
 
 ## MN-P04-004 — Implement Provider and Model Registry
@@ -551,10 +551,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-002
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Seed and manage provider/model metadata, capabilities, context limits, enabled state, and verification data.
 - **Acceptance criteria:** Mock models available; external disabled; registry matches schema; capability metadata validated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/router/registry.ts`: `PROVIDERS` (mock enabled/no-consent; `openai-compatible` disabled/requires-consent) and `MODELS` (mock-fast 32k, mock-deep 64k, streaming+text, verified_free with zero prices and a verification timestamp); lookups by slug/id/key/provider and `validateModelDefinition` invariants (positive limits, known provider, verified-free requires zero prices + timestamp, freeEligible requires verified_free — fail-closed). Schema additions in `src/lib/db/schema.ts`: `user_settings`, `provider_consents`, `usage_logs` with FKs/indexes per docs/DATABASE.md; migration `drizzle/0004_phase04_core.sql` generated and `drizzle-kit check` passes (live apply pending ADR-021). Tests (`tests/unit/registry.test.ts`, 4 tests) cover shipped-state invariants and fail-open rejection; lint/typecheck exit 0, targeted tests pass.
 - **Related files:** `src/lib/ai/router/`, `ai_providers`, `ai_models`, seeds
 
 ## MN-P04-005 — Implement Fail-Closed Free-Only Eligibility
@@ -562,10 +562,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-004
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement eligibility for enabled, consented, capability-matched, context-fit, verified-free, non-stale models.
 - **Acceptance criteria:** Unknown/paid/stale/disabled/denied models ineligible; auto mode never selects paid; unit tests cover boundaries.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/router/eligibility.ts`: `evaluateEligibility` collects typed reason codes (provider/model disabled, consent required, missing capability, context too small, pricing unknown/paid/stale, not free-eligible) with a 30-day default pricing freshness window (ADR-004); `selectAutoModel` returns the first eligible candidate or null (never a paid model in free-only mode). Tests (`tests/unit/eligibility.test.ts`, 9 tests): shipped mocks eligible, unknown/paid rejected, stale rejected + fresh accepted at the boundary, nonzero-price rejection, consent/capability/context gates, disabled gates, paid allowed only with free-only off, auto-selection skipping paid and returning null when nothing is eligible. Lint/typecheck exit 0; targeted tests 9/9 pass.
 - **Related files:** `src/lib/ai/router/`, tests, `docs/PROVIDERS.md`
 
 ## MN-P04-006 — Implement SSE Chat Orchestrator and Message Lifecycle
@@ -573,10 +573,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-002, MN-P04-003, MN-P04-005
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement `/api/chat` SSE, user/assistant persistence, idempotency, partial checkpoints, and terminal states.
 - **Acceptance criteria:** Lifecycle correct; duplicate submission safe; no incomplete `completed`; provider/model recorded; integration tests.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** `src/lib/ai/streaming/orchestrator.ts` + `src/app/api/chat/route.ts`: auth/origin/chat-rate-limit/idempotency-key validation, ownership preflight (404 JSON before SSE), user message persisted before inference, idempotency-key dedupe returning the existing turn without a second provider call, assistant record created pending→streaming before streaming, context built from the active branch only, partial content checkpointed (≥400 chars or ≥1s), terminal finalize via enforced lifecycle transitions (incomplete streams end interrupted/failed/cancelled, never completed), actual provider/model attribution stored on the message, and SSE events (`message.created`, `assistant.started`, `delta`, `usage`, `error`, `done`) with `X-Accel-Buffering: no`. Supporting modules: context builder + conservative estimator, streaming runner with idle-timeout/cancellation. Actual runs: lint/typecheck exit 0, build passed with `/api/chat` dynamic; unit tests for context/runner pass. Full suite: 88/89 in parallel — the auth-config import test timed out at 30s under worker contention on this low-end PC and passes alone and with a widened 60s timeout; no assertion was changed. End-to-end DB-backed chat flow pending a database (ADR-021).
 - **Related files:** `src/lib/ai/streaming/`, `src/app/api/chat/`, tests
 
 ## MN-P04-007 — Implement Cancellation, Timeouts, and Interrupted Recovery
@@ -584,10 +584,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Add abort propagation, idle/request timeouts, stale-stream reconciliation, and safe retry policy.
 - **Acceptance criteria:** Stop yields `cancelled`; disconnect does not become `completed`; stale streams become `interrupted`; no automatic midstream fallback.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Implemented with MN-P04-006 and covered by `tests/unit/streaming-runner.test.ts`: caller abort mid-stream → `cancelled` with partial content preserved; idle timeout (25ms test) → `interrupted` when deltas were emitted, `timeout` error code; pre-stream failure → `failed`; mid-stream failure → `interrupted` (never completed). Route links `request.signal` to the runner controller and aborts on client disconnect/cancel. Orchestrator fallback is pre-stream only (no delta emitted), retryable-only, excludes `rate_limited`/`quota_exhausted` (no quota circumvention), requires fallback enabled + consent + eligibility + a different provider. `reconcileStaleStreamingMessages` (messages repository) marks `streaming` rows older than 5 minutes as `interrupted` preserving partial content; the chat route runs it best-effort before each turn. Live disconnect/recovery behavior against a database remains pending (ADR-021).
 - **Related files:** streaming module, chat route, recovery job/service, tests
 
 ## MN-P04-008 — Build Model Selector, Consent, and Fallback UI
@@ -595,10 +595,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-005, MN-P04-006
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Implement manual/auto selection, eligibility reasons, provider consent, free-only indicators, and fallback settings UI foundation.
 - **Acceptance criteria:** Ineligible models disabled with reason; consent recorded; no silent fallback; provider identity visible.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** New APIs: `GET /api/models` (registry catalog with server-evaluated eligibility reasons, consent state, freeOnly), `GET /api/providers`, `POST|DELETE /api/providers/[id]/consent` (slug-keyed; seeds the DB catalog row from the registry, upserts/revokes `provider_consents`), `GET/PATCH /api/settings` (freeOnly/fallbackEnabled upsert; full settings UI remains MN-P06-001). UI: `ModelSelector` in the shell header fetches the catalog (labels show provider + ineligibility reasons, ineligible options disabled, selection persisted to localStorage, mock fallback labeled when the API is unavailable); `/settings/providers` page lists providers with grant/revoke consent, a free-only toggle (confirmation before disabling), and a fallback toggle explaining pre-stream-only/no-quota-bypass rules. `ChatWorkspace` now uses the real SSE path for database conversations (optimistic temps reconciled by `message.created`, delta appends, stop aborts) while `mock-*` conversations keep the Phase 03 preview path. SSE/selection parsing is unit-tested (5 tests). Actual runs: lint/typecheck exit 0 (fetch-effect lint handled with justified disables after removing synchronous setState), 94 unit tests pass, build passes with all new routes. Browser verification against a live DB/auth session pending (ADR-021).
 - **Related files:** `src/components/chat/`, settings components, provider APIs
 
 ## MN-P04-009 — Implement Usage Logging and Gateway Test Gate
@@ -606,10 +606,10 @@ Rules:
 - **Phase:** 04
 - **Priority:** P0
 - **Depends on:** MN-P04-006 through MN-P04-008
-- **Status:** TODO
+- **Status:** REVIEW
 - **Description:** Record request usage evidence and run gateway/streaming test gate.
 - **Acceptance criteria:** Reported vs estimated values distinct; latency/status/error/provider/model recorded; tests pass; Phase 04 docs updated.
-- **Verification evidence:** None — not executed.
+- **Verification evidence:** Orchestrator inserts a `usage_logs` row per turn (MN-P04-006): provider/model slugs + catalog ids, request id, status (success/cancelled/interrupted/failed), error category, latency ms, and reported tokens only from provider usage events with estimated input/output stored in separate columns (never conflated); `summarizeUsage` aggregates counted/separate totals and `GET /api/usage` exposes summary + recent entries with reported/estimated distinct. Gateway gate executed 2026-12-10: format:check exit 0 (after CRLF→LF normalization; `git diff` shows no content churn from it), lint 0, typecheck 0, unit tests 94/94, integration 1 skipped (no DB), build passed (all Phase 04 routes present), Playwright 3/3 passed. One parallel full-suite run timed out the auth-config import test at 30s under worker contention on this low-end PC; it passes alone (17s) and its timeout was widened to 60s with assertions unchanged. Live DB-backed usage rows pending a database (ADR-021).
 - **Related files:** `usage_logs`, gateway tests, `docs/TESTING.md`, `docs/PROGRESS.md`
 
 ---
@@ -1126,12 +1126,12 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 |---|---:|
 | DONE | 24 |
 | IN_PROGRESS | 0 |
-| REVIEW | 15 |
-| TODO | 37 |
+| REVIEW | 24 |
+| TODO | 28 |
 | BLOCKED | 4 |
 | READY | 0 |
 | DEFERRED | 16 |
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 15 REVIEW (MN-P02-001…007 and MN-P03-001…008 code-complete, live DB/authenticated-browser verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009 — Docker/PostgreSQL unavailable), 38 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 24 REVIEW (MN-P02-001…007, MN-P03-001…008 and MN-P04-001…009 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 28 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
