@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { requireSessionUser } from "@/lib/auth/guards";
+
 const NAV = [
   { href: "/settings/general", label: "General" },
   { href: "/settings/providers", label: "Providers" },
@@ -8,7 +10,10 @@ const NAV = [
   { href: "/settings/data", label: "Data & privacy" },
 ] as const;
 
-export default function SettingsLayout({ children }: { children: React.ReactNode }) {
+export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
+  // Server-side authoritative check (ADR-008, issue #13).
+  await requireSessionUser();
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:flex-row">
       <nav aria-label="Settings" className="shrink-0 md:w-48">
