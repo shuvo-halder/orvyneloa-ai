@@ -31,6 +31,15 @@ export function canTransitionMessageStatus(from: MessageStatus, to: MessageStatu
   return MESSAGE_STATUS_TRANSITIONS[from].includes(to);
 }
 
+export function isTerminalMessageStatus(status: MessageStatus): boolean {
+  return (
+    status === "completed" ||
+    status === "interrupted" ||
+    status === "failed" ||
+    status === "cancelled"
+  );
+}
+
 export function assertMessageStatusTransition(from: MessageStatus, to: MessageStatus): void {
   if (!canTransitionMessageStatus(from, to)) {
     throw new Error(`Invalid message status transition: ${from} -> ${to}.`);
@@ -413,6 +422,9 @@ export async function transitionAssistantMessage(
   assertMessageStatusTransition(current.status, to);
 
   const now = new Date();
+  // Atomic compare-and-swap on status (issue #25): if a concurrent
+  // writer (e.g. the stale reconciler) already changed the row, this
+  // update matches nothing and we fail instead of clobbering it.
   const [row] = await db
     .update(messages)
     .set({
@@ -421,8 +433,13 @@ export async function transitionAssistantMessage(
       completedAt: to === "completed" ? now : current.completedAt,
       updatedAt: now,
     })
-    .where(eq(messages.id, messageId))
+    .where(and(eq(messages.id, messageId), eq(messages.status, current.status)))
     .returning();
+  if (!row) {
+    throw new Error(
+      `Invalid message status transition: ${current.status} -> ${to} (concurrent modification).`,
+    );
+  }
 
   // Terminal transitions advance the conversation's active leaf so the
   // next turn's context includes this reply (issue #6). Non-terminal
@@ -462,7 +479,9 @@ export async function reconcileStaleStreamingMessages(
   await db
     .update(messages)
     .set({ status: "interrupted", errorCategory: "stream_interrupted", updatedAt: now })
-    .where(inArray(messages.id, ids));
+    // Re-assert streaming in the UPDATE itself (issue #25): a message
+    // that completed after selection must not be clobbered.
+    .where(and(inArray(messages.id, ids), eq(messages.status, "streaming")));
 
   return ids.length;
 }
@@ -499,6 +518,7 @@ export async function finalizeAssistantMessage(
   assertMessageStatusTransition(current.status, input.status);
 
   const now = new Date();
+  // Atomic compare-and-swap on status (issue #25), same as transition.
   const [row] = await db
     .update(messages)
     .set({
@@ -513,8 +533,13 @@ export async function finalizeAssistantMessage(
       completedAt: input.status === "completed" ? now : current.completedAt,
       updatedAt: now,
     })
-    .where(eq(messages.id, messageId))
+    .where(and(eq(messages.id, messageId), eq(messages.status, current.status)))
     .returning();
+  if (!row) {
+    throw new Error(
+      `Invalid message status transition: ${current.status} -> ${input.status} (concurrent modification).`,
+    );
+  }
 
   await db
     .update(conversations)

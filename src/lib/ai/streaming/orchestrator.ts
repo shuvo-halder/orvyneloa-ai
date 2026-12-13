@@ -850,7 +850,7 @@ export async function executeChatTurn(
     throw error;
   }
 
-  const finalStatus = outcome.status;
+  let finalStatus = outcome.status;
   const estimatedOutputTokens = estimateTokens(outcome.content);
 
   // Finalize through the token-aware primitive: persists content,
@@ -867,10 +867,24 @@ export async function executeChatTurn(
       outcome.usage.outputTokensReported === null ? estimatedOutputTokens : null,
     errorCategory: outcome.error?.code ?? null,
     errorMessage: outcome.error?.message ?? null,
-  }).catch((error: unknown) => {
-    // e.g. the stale reconciler already terminated this row. Never
-    // resurrect it or pretend completed in DB; log only the error name.
+  }).catch(async (error: unknown) => {
+    // Issue #25: if the row was concurrently terminated (e.g. the
+    // stale reconciler marked it interrupted), adopt the DB's terminal
+    // status for the usage log + done event instead of emitting our
+    // guessed outcome. Any other finalize failure must surface.
+    const row = await getOwnedMessageById(db, input.userId, assistant.id).catch(() => null);
+    if (
+      row &&
+      (row.status === "completed" ||
+        row.status === "interrupted" ||
+        row.status === "failed" ||
+        row.status === "cancelled")
+    ) {
+      finalStatus = row.status;
+      return;
+    }
     console.error("Assistant finalize failed", error instanceof Error ? error.name : "unknown");
+    throw error;
   });
 
   await insertUsageLog(db, {

@@ -91,6 +91,12 @@ describeDatabase("database integration (requires TEST_DATABASE_URL)", () => {
 
       const branch = await getActiveBranchMessages(db, userId, conversation.id);
       expect(branch.map((m) => m.id)).toEqual([userMessage.id, assistant.id]);
+
+      // Issue #25: a second finalize must fail (terminal states are
+      // final) instead of silently overwriting the completed row.
+      await expect(
+        finalizeAssistantMessage(db, userId, assistant.id, { status: "failed" }),
+      ).rejects.toThrow(/Invalid message status transition/);
     } finally {
       await pool.query('delete from "user" where id = $1', [userId]).catch(() => undefined);
       await pool.end().catch(() => undefined);

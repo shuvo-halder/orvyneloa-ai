@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertMessageStatusTransition,
   canTransitionMessageStatus,
+  isTerminalMessageStatus,
   isUniqueViolationError,
   serializeMessage,
 } from "@/lib/db/repositories/messages";
@@ -40,6 +41,17 @@ describe("message validation schemas", () => {
   it("defaults message listing to the active branch", () => {
     expect(listMessagesQuerySchema.parse({}).branch).toBe("active");
     expect(listMessagesQuerySchema.parse({ branch: "all" }).branch).toBe("all");
+  });
+});
+
+describe("isTerminalMessageStatus (issue #25)", () => {
+  it("classifies terminal vs active statuses", () => {
+    expect(isTerminalMessageStatus("completed")).toBe(true);
+    expect(isTerminalMessageStatus("interrupted")).toBe(true);
+    expect(isTerminalMessageStatus("failed")).toBe(true);
+    expect(isTerminalMessageStatus("cancelled")).toBe(true);
+    expect(isTerminalMessageStatus("pending")).toBe(false);
+    expect(isTerminalMessageStatus("streaming")).toBe(false);
   });
 });
 
