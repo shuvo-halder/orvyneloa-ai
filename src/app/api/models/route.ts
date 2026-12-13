@@ -1,84 +1,122 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { evaluateEligibility } from "@/lib/ai/router/eligibility";
-import { MODELS, getProviderBySlug } from "@/lib/ai/router/registry";
+import { MODELS, getProviderBySlug, modelDefinitionFromDbRow } from "@/lib/ai/router/registry";
+import type { ModelDefinition, ProviderDefinition } from "@/lib/ai/providers/types";
 import { errorResponse, handleApiError, jsonResponse, requireApiUser } from "@/lib/api/http";
-import type { Db } from "@/lib/db/client";
 import { getDb } from "@/lib/db/client";
-import { providerConsents, aiProviders, userSettings } from "@/lib/db/schema";
+import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
 
-async function isConsented(db: Db, userId: string, providerSlug: string): Promise<boolean> {
-  try {
-    const [provider] = await db
-      .select({ id: aiProviders.id })
-      .from(aiProviders)
-      .where(eq(aiProviders.slug, providerSlug))
-      .limit(1);
-    if (!provider) return false;
-    const [consent] = await db
-      .select({ revokedAt: providerConsents.revokedAt })
-      .from(providerConsents)
-      .where(eq(providerConsents.providerId, provider.id))
-      .limit(1);
-    return Boolean(consent && consent.revokedAt === null && userId);
-  } catch {
-    return false;
-  }
-}
-
-async function freeOnlyForUser(db: Db, userId: string): Promise<boolean> {
-  try {
-    const [row] = await db
-      .select({ freeOnly: userSettings.freeOnly })
-      .from(userSettings)
-      .where(eq(userSettings.userId, userId))
-      .limit(1);
-    return row?.freeOnly ?? true;
-  } catch {
-    return true;
-  }
-}
-
+/**
+ * GET /api/models — effective catalog (issue #7): DB rows win when
+ * seeded (including toggle state), registry constants are the dev
+ * fallback. Eligibility is server-evaluated per user.
+ */
 export async function GET() {
   try {
     const user = await requireApiUser();
     if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
 
     const db = getDb();
-    const freeOnly = await freeOnlyForUser(db, user.id);
 
-    const items = await Promise.all(
-      MODELS.map(async (model) => {
-        const provider = getProviderBySlug(model.providerSlug);
-        const consented = provider?.requiresConsent
-          ? await isConsented(db, user.id, model.providerSlug)
-          : true;
-        const eligibility = provider
-          ? evaluateEligibility(model, provider, { freeOnly, consented })
-          : { eligible: false, reasons: ["provider_disabled" as const] };
-        return {
-          id: model.id,
-          providerSlug: model.providerSlug,
-          providerDisplayName: provider?.displayName ?? model.providerSlug,
-          modelKey: model.modelKey,
-          displayName: model.displayName,
-          contextWindow: model.contextWindow,
-          maxOutputTokens: model.maxOutputTokens,
-          capabilities: model.capabilities,
-          eligible: eligibility.eligible,
-          reasons: eligibility.reasons,
-          pricingStatus: model.pricingStatus,
-          pricingVerifiedAt: model.pricingVerifiedAt,
-          pricingSourceUrl: model.pricingSourceUrl ?? null,
-          inputPricePerMillion: model.inputPricePerMillion,
-          outputPricePerMillion: model.outputPricePerMillion,
-          freeEligible: model.freeEligible,
-          isEnabled: model.isEnabled,
-          requiresConsent: provider?.requiresConsent ?? false,
-          consented,
-        };
-      }),
-    );
+    let freeOnly = true;
+    try {
+      const [row] = await db
+        .select({ freeOnly: userSettings.freeOnly })
+        .from(userSettings)
+        .where(eq(userSettings.userId, user.id))
+        .limit(1);
+      freeOnly = row?.freeOnly ?? true;
+    } catch {
+      freeOnly = true;
+    }
+
+    let definitions: ModelDefinition[] = [...MODELS];
+    const providerOverrides = new Map<string, ProviderDefinition>();
+    const consentBySlug = new Map<string, boolean>();
+
+    try {
+      const [modelRows, providerRows] = await Promise.all([
+        db
+          .select({ model: aiModels, slug: aiProviders.slug })
+          .from(aiModels)
+          .innerJoin(aiProviders, eq(aiModels.providerId, aiProviders.id)),
+        db.select().from(aiProviders),
+      ]);
+
+      for (const row of providerRows) {
+        const base = getProviderBySlug(row.slug);
+        providerOverrides.set(row.slug, {
+          slug: row.slug,
+          displayName: row.displayName,
+          adapterKind: base?.adapterKind ?? "openai_compatible",
+          isEnabled: row.isEnabled,
+          requiresConsent: row.requiresConsent,
+        });
+
+        const [consent] = await db
+          .select({ revokedAt: providerConsents.revokedAt })
+          .from(providerConsents)
+          .where(and(eq(providerConsents.providerId, row.id), eq(providerConsents.userId, user.id)))
+          .limit(1);
+        consentBySlug.set(row.slug, Boolean(consent && consent.revokedAt === null));
+      }
+
+      if (modelRows.length > 0) {
+        definitions = modelRows.map(({ model, slug }) =>
+          modelDefinitionFromDbRow({
+            id: model.id,
+            providerSlug: slug,
+            modelKey: model.modelKey,
+            displayName: model.displayName,
+            contextWindow: model.contextWindow,
+            maxOutputTokens: model.maxOutputTokens,
+            capabilities: model.capabilities,
+            isEnabled: model.isEnabled,
+            freeEligible: model.freeEligible,
+            pricingStatus: model.pricingStatus,
+            inputPricePerMillion: model.inputPricePerMillion,
+            outputPricePerMillion: model.outputPricePerMillion,
+            pricingSourceUrl: model.pricingSourceUrl,
+            pricingVerifiedAt: model.pricingVerifiedAt,
+          }),
+        );
+      }
+    } catch {
+      // DB unavailable/unseeded: registry catalog below (honest fallback).
+    }
+
+    const items = definitions.map((model) => {
+      const provider =
+        providerOverrides.get(model.providerSlug) ?? getProviderBySlug(model.providerSlug);
+      const consented = provider?.requiresConsent
+        ? (consentBySlug.get(model.providerSlug) ?? false)
+        : true;
+      const eligibility = provider
+        ? evaluateEligibility(model, provider, { freeOnly, consented })
+        : { eligible: false, reasons: ["provider_disabled" as const] };
+      return {
+        id: model.id,
+        providerSlug: model.providerSlug,
+        providerDisplayName: provider?.displayName ?? model.providerSlug,
+        modelKey: model.modelKey,
+        displayName: model.displayName,
+        contextWindow: model.contextWindow,
+        maxOutputTokens: model.maxOutputTokens,
+        capabilities: model.capabilities,
+        eligible: eligibility.eligible,
+        reasons: eligibility.reasons,
+        pricingStatus: model.pricingStatus,
+        pricingVerifiedAt: model.pricingVerifiedAt,
+        pricingSourceUrl: model.pricingSourceUrl ?? null,
+        inputPricePerMillion: model.inputPricePerMillion,
+        outputPricePerMillion: model.outputPricePerMillion,
+        freeEligible: model.freeEligible,
+        isEnabled: model.isEnabled,
+        requiresConsent: provider?.requiresConsent ?? false,
+        consented,
+      };
+    });
 
     return jsonResponse({ items, freeOnly });
   } catch (error) {

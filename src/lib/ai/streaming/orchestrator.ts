@@ -16,7 +16,13 @@ import type {
   ProviderUsage,
 } from "@/lib/ai/providers/types";
 import { evaluateEligibility } from "@/lib/ai/router/eligibility";
-import { MODELS, getModelById, getModelByKey, getProviderBySlug } from "@/lib/ai/router/registry";
+import {
+  MODELS,
+  getModelById,
+  getModelByKey,
+  getProviderBySlug,
+  modelDefinitionFromDbRow,
+} from "@/lib/ai/router/registry";
 import { consumeProviderStream, type StreamOutcome } from "./runner";
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
@@ -123,32 +129,77 @@ interface DbModelRow {
   model: typeof aiModels.$inferSelect;
   slug: string;
   displayName: string;
+  providerIsEnabled?: boolean;
+  providerRequiresConsent?: boolean;
+}
+
+interface DbProviderRow {
+  id: string;
+  slug: string;
+  displayName: string;
+  isEnabled: boolean;
+  requiresConsent: boolean;
+}
+
+/** Registry definition overridden by the DB catalog row when seeded (issue #7). */
+function effectiveProvider(
+  slug: string,
+  dbProviders: readonly DbProviderRow[],
+): ProviderDefinition | undefined {
+  const registry = getProviderBySlug(slug);
+  const row = dbProviders.find((p) => p.slug === slug);
+  if (!registry && !row) return undefined;
+  if (!row) return registry;
+  return {
+    slug: row.slug,
+    displayName: row.displayName,
+    adapterKind: registry?.adapterKind ?? "openai_compatible",
+    isEnabled: row.isEnabled,
+    requiresConsent: row.requiresConsent,
+  };
+}
+
+async function loadDbProviders(db: Db): Promise<DbProviderRow[]> {
+  return db
+    .select({
+      id: aiProviders.id,
+      slug: aiProviders.slug,
+      displayName: aiProviders.displayName,
+      isEnabled: aiProviders.isEnabled,
+      requiresConsent: aiProviders.requiresConsent,
+    })
+    .from(aiProviders)
+    .catch(() => [] as DbProviderRow[]);
 }
 
 function definitionFromDbRow(row: DbModelRow): ModelDefinition {
-  const numeric = (v: string | null) => v;
-  return {
+  return modelDefinitionFromDbRow({
     id: row.model.id,
     providerSlug: row.slug,
     modelKey: row.model.modelKey,
     displayName: row.model.displayName,
     contextWindow: row.model.contextWindow,
     maxOutputTokens: row.model.maxOutputTokens,
-    capabilities: Array.isArray(row.model.capabilities)
-      ? (row.model.capabilities as string[])
-      : ["streaming", "text"],
+    capabilities: row.model.capabilities,
     isEnabled: row.model.isEnabled,
     freeEligible: row.model.freeEligible,
     pricingStatus: row.model.pricingStatus,
-    inputPricePerMillion: numeric(row.model.inputPricePerMillion),
-    outputPricePerMillion: numeric(row.model.outputPricePerMillion),
-    pricingVerifiedAt: row.model.pricingVerifiedAt?.toISOString() ?? null,
-  };
+    inputPricePerMillion: row.model.inputPricePerMillion,
+    outputPricePerMillion: row.model.outputPricePerMillion,
+    pricingSourceUrl: row.model.pricingSourceUrl,
+    pricingVerifiedAt: row.model.pricingVerifiedAt,
+  });
 }
 
 async function loadDbModels(db: Db): Promise<DbModelRow[]> {
   const rows = await db
-    .select({ model: aiModels, slug: aiProviders.slug, displayName: aiProviders.displayName })
+    .select({
+      model: aiModels,
+      slug: aiProviders.slug,
+      displayName: aiProviders.displayName,
+      providerIsEnabled: aiProviders.isEnabled,
+      providerRequiresConsent: aiProviders.requiresConsent,
+    })
     .from(aiModels)
     .innerJoin(aiProviders, eq(aiModels.providerId, aiProviders.id));
   return rows;
@@ -175,8 +226,9 @@ function toTarget(
   definition: ModelDefinition,
   dbRow: DbModelRow | undefined,
   consented: boolean,
+  providerOverride?: ProviderDefinition,
 ): ResolvedTarget | null {
-  const provider = getProviderBySlug(definition.providerSlug);
+  const provider = providerOverride ?? getProviderBySlug(definition.providerSlug);
   if (!provider) return null;
   return {
     definition,
@@ -187,11 +239,18 @@ function toTarget(
   };
 }
 
+interface RoutingSettings {
+  defaultProviderId?: string | null;
+  defaultModelId?: string | null;
+  freeOnly?: boolean;
+}
+
 async function resolveTarget(
   db: Db,
   userId: string,
   input: ChatTurnInput,
   conversation: Awaited<ReturnType<typeof getOwnedConversation>>,
+  routingSettings?: RoutingSettings | null,
 ): Promise<ResolvedTarget | null> {
   interface Candidate {
     definition: ModelDefinition;
@@ -199,7 +258,11 @@ async function resolveTarget(
   }
 
   const dbModels = await loadDbModels(db).catch(() => [] as DbModelRow[]);
+  const dbProviders = await loadDbProviders(db);
   const byUuid = new Map(dbModels.map((r) => [r.model.id, r] as const));
+  const providerFor = (slug: string) => effectiveProvider(slug, dbProviders);
+  const freeOnly = routingSettings?.freeOnly ?? true;
+  const pricingMaxAgeDays = parseServerEnv(process.env).PRICING_MAX_AGE_DAYS;
 
   if (input.mode === "manual") {
     // Explicit modelId (DB uuid) wins; then providerSlug+modelKey; then
@@ -209,30 +272,78 @@ async function resolveTarget(
       const row = byUuid.get(input.modelId);
       if (!row) return null;
       const definition = definitionFromDbRow(row);
-      return toTarget(definition, row, await hasConsent(db, userId, row.slug));
+      return toTarget(
+        definition,
+        row,
+        await hasConsent(db, userId, row.slug),
+        providerFor(row.slug),
+      );
     }
 
     if (input.providerSlug && input.modelKey) {
-      const definition = getModelByKey(input.providerSlug, input.modelKey);
-      if (!definition) return null;
+      // DB definition wins when seeded (issue #7); registry is fallback.
       const row = dbModels.find(
         (r) => r.slug === input.providerSlug && r.model.modelKey === input.modelKey,
       );
-      return toTarget(definition, row, await hasConsent(db, userId, definition.providerSlug));
+      const definition = row
+        ? definitionFromDbRow(row)
+        : getModelByKey(input.providerSlug, input.modelKey);
+      if (!definition) return null;
+      return toTarget(
+        definition,
+        row,
+        await hasConsent(db, userId, definition.providerSlug),
+        providerFor(definition.providerSlug),
+      );
     }
 
     if (conversation?.selectedModelId) {
       const row = byUuid.get(conversation.selectedModelId);
       if (row) {
         const definition = definitionFromDbRow(row);
-        return toTarget(definition, row, await hasConsent(db, userId, row.slug));
+        return toTarget(
+          definition,
+          row,
+          await hasConsent(db, userId, row.slug),
+          providerFor(row.slug),
+        );
       }
-      // Selected DB model was deleted: fall through to mock default only
-      // when the caller did not explicitly pick a model (handled above).
+      // Selected DB model was deleted: fall through to settings defaults.
+    }
+
+    if (routingSettings?.defaultModelId) {
+      const row = byUuid.get(routingSettings.defaultModelId);
+      if (row) {
+        const definition = definitionFromDbRow(row);
+        return toTarget(
+          definition,
+          row,
+          await hasConsent(db, userId, row.slug),
+          providerFor(row.slug),
+        );
+      }
+    }
+
+    if (routingSettings?.defaultProviderId) {
+      const providerRow = dbProviders.find((p) => p.id === routingSettings.defaultProviderId);
+      if (providerRow) {
+        const row = dbModels.find((r) => r.slug === providerRow.slug);
+        const definition = row
+          ? definitionFromDbRow(row)
+          : MODELS.find((m) => m.providerSlug === providerRow.slug);
+        if (definition) {
+          return toTarget(
+            definition,
+            row,
+            await hasConsent(db, userId, providerRow.slug),
+            providerFor(providerRow.slug),
+          );
+        }
+      }
     }
 
     const fallback = getModelById("mock-fast");
-    return fallback ? toTarget(fallback, undefined, true) : null;
+    return fallback ? toTarget(fallback, undefined, true, providerFor("mock")) : null;
   }
 
   // Auto mode: DB catalog when seeded, otherwise registry constants.
@@ -242,15 +353,16 @@ async function resolveTarget(
       : MODELS.map((definition) => ({ definition }));
 
   for (const candidate of candidates) {
-    const provider = getProviderBySlug(candidate.definition.providerSlug);
+    const provider = providerFor(candidate.definition.providerSlug);
     if (!provider) continue;
     const consented = await hasConsent(db, userId, candidate.definition.providerSlug);
-    const target = toTarget(candidate.definition, candidate.dbRow, consented);
+    const target = toTarget(candidate.definition, candidate.dbRow, consented, provider);
     if (!target) continue;
     const eligibility = evaluateEligibility(candidate.definition, provider, {
-      freeOnly: true,
+      freeOnly,
       consented,
       requiredCapabilities: ["streaming", "text"],
+      pricingMaxAgeDays,
     });
     if (eligibility.eligible) return target;
   }
@@ -378,7 +490,13 @@ export async function executeChatTurn(
     ];
   }
 
-  const target: ResolvedTarget | null = await resolveTarget(db, input.userId, input, conversation);
+  const target: ResolvedTarget | null = await resolveTarget(
+    db,
+    input.userId,
+    input,
+    conversation,
+    settings,
+  );
 
   const eligibilityOf = (t: ResolvedTarget) =>
     evaluateEligibility(t.definition, t.provider, {
@@ -562,7 +680,13 @@ export async function executeChatTurn(
         providerSlug: null,
         modelKey: null,
       };
-      const fallbackTarget = await resolveTarget(db, input.userId, fallbackInput, conversation);
+      const fallbackTarget = await resolveTarget(
+        db,
+        input.userId,
+        fallbackInput,
+        conversation,
+        settings,
+      );
       if (
         fallbackTarget &&
         fallbackTarget.definition.providerSlug !== activeTarget.definition.providerSlug &&

@@ -63,6 +63,48 @@ export const MODELS: readonly ModelDefinition[] = [
   },
 ];
 
+export interface DbModelRowLike {
+  id: string;
+  providerSlug: string;
+  modelKey: string;
+  displayName: string;
+  contextWindow: number;
+  maxOutputTokens: number | null;
+  capabilities: unknown;
+  isEnabled: boolean;
+  freeEligible: boolean;
+  pricingStatus: ModelDefinition["pricingStatus"];
+  inputPricePerMillion: string | null;
+  outputPricePerMillion: string | null;
+  pricingSourceUrl?: string | null;
+  pricingVerifiedAt: Date | string | null;
+}
+
+/** Map a DB `ai_models` row (+ provider slug) to a ModelDefinition (issue #7). */
+export function modelDefinitionFromDbRow(row: DbModelRowLike): ModelDefinition {
+  return {
+    id: row.id,
+    providerSlug: row.providerSlug,
+    modelKey: row.modelKey,
+    displayName: row.displayName,
+    contextWindow: row.contextWindow,
+    maxOutputTokens: row.maxOutputTokens,
+    capabilities: Array.isArray(row.capabilities)
+      ? row.capabilities.filter((c): c is string => typeof c === "string")
+      : ["streaming", "text"],
+    isEnabled: row.isEnabled,
+    freeEligible: row.freeEligible,
+    pricingStatus: row.pricingStatus,
+    inputPricePerMillion: row.inputPricePerMillion,
+    outputPricePerMillion: row.outputPricePerMillion,
+    pricingSourceUrl: row.pricingSourceUrl ?? null,
+    pricingVerifiedAt:
+      row.pricingVerifiedAt instanceof Date
+        ? row.pricingVerifiedAt.toISOString()
+        : row.pricingVerifiedAt,
+  };
+}
+
 export function getProviderBySlug(slug: string): ProviderDefinition | undefined {
   return PROVIDERS.find((provider) => provider.slug === slug);
 }

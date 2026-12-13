@@ -6,6 +6,7 @@ import {
   getModelById,
   getProviderBySlug,
   listModelsByProvider,
+  modelDefinitionFromDbRow,
   validateModelDefinition,
 } from "@/lib/ai/router/registry";
 import type { ModelDefinition } from "@/lib/ai/providers/types";
@@ -61,5 +62,32 @@ describe("registry (MN-P04-004)", () => {
     expect(
       validateModelDefinition({ ...base, providerSlug: "nope", freeEligible: false }).join(" "),
     ).toContain("unknown providerSlug");
+  });
+});
+
+describe("modelDefinitionFromDbRow (issue #7)", () => {
+  it("maps DB rows faithfully, including pricing source and disabled state", () => {
+    const definition = modelDefinitionFromDbRow({
+      id: "db-uuid-1",
+      providerSlug: "mock",
+      modelKey: "mock-fast",
+      displayName: "Mock Fast (DB)",
+      contextWindow: 128000,
+      maxOutputTokens: 1024,
+      capabilities: ["streaming", "text", 42],
+      isEnabled: false,
+      freeEligible: true,
+      pricingStatus: "verified_free",
+      inputPricePerMillion: "0",
+      outputPricePerMillion: "0",
+      pricingSourceUrl: "https://provider.test/pricing",
+      pricingVerifiedAt: new Date("2026-12-01T00:00:00.000Z"),
+    });
+
+    expect(definition.id).toBe("db-uuid-1");
+    expect(definition.isEnabled).toBe(false);
+    expect(definition.capabilities).toEqual(["streaming", "text"]);
+    expect(definition.pricingSourceUrl).toBe("https://provider.test/pricing");
+    expect(definition.pricingVerifiedAt).toBe("2026-12-01T00:00:00.000Z");
   });
 });
