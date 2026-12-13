@@ -33,9 +33,18 @@ function createPool(connectionString: string): Pool {
   });
 }
 
+let cachedDb: Db | undefined;
+let cachedPool: Pool | undefined;
+
 export function getDb(): Db {
-  if (globalForDb.__modelnestDb) {
-    return globalForDb.__modelnestDb;
+  // Single shared pool for the process lifetime (issue #8): caching is
+  // unconditional — production must never create a fresh Pool per call.
+  // `globalThis` additionally survives dev HMR module reloads.
+  const existing = cachedDb ?? globalForDb.__modelnestDb;
+  if (existing) {
+    cachedDb = existing;
+    cachedPool = globalForDb.__modelnestPool;
+    return existing;
   }
 
   // Note: a missing DATABASE_URL must not throw at import time — route
@@ -46,10 +55,10 @@ export function getDb(): Db {
   const pool = createPool(connectionString);
   const db = drizzle(pool, { schema });
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForDb.__modelnestPool = pool;
-    globalForDb.__modelnestDb = db;
-  }
+  cachedDb = db;
+  cachedPool = pool;
+  globalForDb.__modelnestPool = pool;
+  globalForDb.__modelnestDb = db;
 
   return db;
 }
@@ -78,7 +87,9 @@ export async function checkDatabaseConnection(
 }
 
 export async function closeDb(): Promise<void> {
-  const pool = globalForDb.__modelnestPool;
+  const pool = cachedPool ?? globalForDb.__modelnestPool;
+  cachedDb = undefined;
+  cachedPool = undefined;
   globalForDb.__modelnestPool = undefined;
   globalForDb.__modelnestDb = undefined;
   if (pool) {
