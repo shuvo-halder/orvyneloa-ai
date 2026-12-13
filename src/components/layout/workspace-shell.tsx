@@ -97,16 +97,29 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
       if (isMod && event.shiftKey && event.key.toLowerCase() === "o") {
         if (isTypingTarget(event)) return;
         event.preventDefault();
-        let newId = "";
-        update((current) => {
-          const { state: next, conversation } = createMockConversation(current);
-          newId = conversation.id;
-          return next;
-        });
         setMobileOpen(false);
-        queueMicrotask(() => {
+        void (async () => {
+          try {
+            const response = await fetch("/api/conversations", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({}),
+            });
+            if (!response.ok) throw new Error("create failed");
+            const created = (await response.json()) as { id: string };
+            router.push(`/c/${created.id}`);
+            return;
+          } catch {
+            // Dev-preview fallback: local mock conversation.
+          }
+          let newId = "";
+          update((current) => {
+            const { state: next, conversation } = createMockConversation(current);
+            newId = conversation.id;
+            return next;
+          });
           if (newId) router.push(`/c/${newId}`);
-        });
+        })();
         return;
       }
 

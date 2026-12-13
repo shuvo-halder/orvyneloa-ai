@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   ArchiveRestore,
@@ -30,12 +30,51 @@ import {
 } from "@/lib/chat/mock-store";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
+/**
+ * Conversation sidebar (issue #16 fix).
+ *
+ * API-first: loads real conversations from /api/conversations and
+ * performs rename/pin/archive/delete through the API. The Phase 03
+ * localStorage mock store remains only as a dev-preview fallback
+ * when the API is unavailable, and is labeled as such in the footer.
+ */
+
+interface ApiConversation {
+  id: string;
+  title: string;
+  selectedModelId: string | null;
+  systemPrompt: string | null;
+  isPinned: boolean;
+  archivedAt: string | null;
+  lastMessageAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function apiToSidebarConversation(item: ApiConversation): MockConversation {
+  return {
+    id: item.id,
+    title: item.title,
+    selectedModelId: item.selectedModelId,
+    systemPrompt: item.systemPrompt,
+    activeLeafId: null,
+    isPinned: item.isPinned,
+    archivedAt: item.archivedAt ? Date.parse(item.archivedAt) : null,
+    createdAt: Date.parse(item.createdAt),
+    updatedAt: Date.parse(item.updatedAt),
+    lastMessageAt: item.lastMessageAt ? Date.parse(item.lastMessageAt) : null,
+    messages: [],
+  };
+}
+
 interface SidebarProps {
   activeConversationId?: string | null;
   collapsed?: boolean;
   onNavigate?: () => void;
   searchInputId?: string;
 }
+
+type SidebarMode = "loading" | "api" | "mock";
 
 export function Sidebar({
   activeConversationId,
@@ -45,31 +84,120 @@ export function Sidebar({
 }: SidebarProps) {
   const router = useRouter();
   const { state, ready, update } = useMockStore();
+  const [mode, setMode] = useState<SidebarMode>("loading");
+  const [apiConversations, setApiConversations] = useState<MockConversation[]>([]);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+
+  const loadApi = useCallback(async (search: string, archived: boolean) => {
+    const seq = ++loadSeqRef.current;
+    const params = new URLSearchParams({ limit: "50", archived: "false" });
+    if (search.trim()) params.set("q", search.trim());
+
+    const activeRes = await fetch(`/api/conversations?${params.toString()}`);
+    if (!activeRes.ok) throw new Error("list failed");
+    const activeData = (await activeRes.json()) as { items: ApiConversation[] };
+
+    let archivedItems: ApiConversation[] = [];
+    if (archived) {
+      const archivedParams = new URLSearchParams({ limit: "50", archived: "true" });
+      if (search.trim()) archivedParams.set("q", search.trim());
+      const archivedRes = await fetch(`/api/conversations?${archivedParams.toString()}`);
+      if (archivedRes.ok) {
+        const archivedData = (await archivedRes.json()) as { items: ApiConversation[] };
+        archivedItems = archivedData.items;
+      }
+    }
+
+    if (seq !== loadSeqRef.current) return; // stale response lost the race
+    setApiConversations([...activeData.items, ...archivedItems].map(apiToSidebarConversation));
+    setMode("api");
+    setApiError(null);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadApi("", false)
+      .catch(() => {
+        if (!cancelled) setMode("mock");
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setMode((current) => (current === "loading" ? "mock" : current));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadApi]);
+
+  // Debounced server search in API mode.
+  useEffect(() => {
+    if (mode !== "api") return;
+    const timer = window.setTimeout(() => {
+      void loadApi(query, showArchived).catch(() =>
+        setApiError("Could not refresh conversations."),
+      );
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query, showArchived, mode, loadApi]);
+
+  const sourceConversations = mode === "api" ? apiConversations : state.conversations;
 
   const groups = useMemo(
     () =>
-      groupConversations(state.conversations, {
-        query,
+      groupConversations(sourceConversations, {
+        // API mode already filtered server-side (title + full-text).
+        query: mode === "api" ? "" : query,
         showArchived,
       }),
-    [state.conversations, query, showArchived],
+    [sourceConversations, query, showArchived, mode],
   );
 
+  const isLoading = mode === "loading" || (mode === "mock" && !ready);
+
+  async function patchApiConversation(id: string, patch: Record<string, unknown>) {
+    const response = await fetch(`/api/conversations/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (!response.ok) throw new Error("patch failed");
+    return (await response.json()) as ApiConversation;
+  }
+
   function handleNewChat() {
+    onNavigate?.();
+    if (mode === "api") {
+      void (async () => {
+        try {
+          const response = await fetch("/api/conversations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          });
+          if (!response.ok) throw new Error("create failed");
+          const created = (await response.json()) as ApiConversation;
+          router.push(`/c/${created.id}`);
+        } catch {
+          setApiError("Could not create a new conversation.");
+        }
+      })();
+      return;
+    }
+
     let newId = "";
     update((current) => {
       const { state: next, conversation } = createMockConversation(current);
       newId = conversation.id;
       return next;
     });
-    onNavigate?.();
-    // Defer navigation until after the state updater has run.
     queueMicrotask(() => {
       if (newId) router.push(`/c/${newId}`);
     });
@@ -132,10 +260,16 @@ export function Sidebar({
           <Archive aria-hidden className="size-3.5" />
           {showArchived ? "Hide archived" : "Show archived"}
         </button>
+
+        {apiError ? (
+          <p role="alert" className="text-xs text-destructive">
+            {apiError}
+          </p>
+        ) : null}
       </div>
 
       <nav aria-label="Conversations" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {!ready ? (
+        {isLoading ? (
           <p className="px-2 py-1 text-sm text-muted-foreground">Loading conversations…</p>
         ) : groups.length === 0 ? (
           <p className="px-2 py-1 text-sm text-muted-foreground">
@@ -148,7 +282,7 @@ export function Sidebar({
                 {group.label}
               </h2>
               <ul className="flex flex-col gap-0.5">
-                {group.items.map((conversation: MockConversation) => {
+                {group.items.map((conversation) => {
                   const isMenuOpen = openMenuId === conversation.id;
                   const isRenaming = renamingId === conversation.id;
                   const isConfirmingDelete = confirmDeleteId === conversation.id;
@@ -160,19 +294,79 @@ export function Sidebar({
                     setConfirmDeleteId(null);
                   }
 
-                  function commitRename() {
+                  async function commitRename() {
                     const title = draftTitle.trim();
-                    if (title) {
+                    closeMenu();
+                    if (!title) return;
+                    if (mode === "api") {
+                      setApiConversations((current) =>
+                        current.map((c) => (c.id === conversation.id ? { ...c, title } : c)),
+                      );
+                      try {
+                        await patchApiConversation(conversation.id, { title });
+                      } catch {
+                        setApiError("Could not rename the conversation.");
+                        void loadApi(query, showArchived).catch(() => undefined);
+                      }
+                    } else {
                       update((current) => renameMockConversation(current, conversation.id, title));
                     }
-                    closeMenu();
                   }
 
-                  function handleDelete() {
-                    update((current) => deleteMockConversation(current, conversation.id));
+                  async function handleDelete() {
                     closeMenu();
+                    if (mode === "api") {
+                      setApiConversations((current) =>
+                        current.filter((c) => c.id !== conversation.id),
+                      );
+                      try {
+                        const response = await fetch(
+                          `/api/conversations/${encodeURIComponent(conversation.id)}`,
+                          { method: "DELETE" },
+                        );
+                        if (!response.ok) throw new Error("delete failed");
+                      } catch {
+                        setApiError("Could not delete the conversation.");
+                        void loadApi(query, showArchived).catch(() => undefined);
+                        return;
+                      }
+                    } else {
+                      update((current) => deleteMockConversation(current, conversation.id));
+                    }
                     if (conversation.id === activeConversationId) {
                       router.push("/");
+                    }
+                  }
+
+                  async function patchConversation(patch: Record<string, unknown>) {
+                    closeMenu();
+                    if (mode === "api") {
+                      try {
+                        const updated = await patchApiConversation(conversation.id, patch);
+                        setApiConversations((current) =>
+                          current.map((c) =>
+                            c.id === conversation.id ? apiToSidebarConversation(updated) : c,
+                          ),
+                        );
+                      } catch {
+                        setApiError("Could not update the conversation.");
+                      }
+                    } else if (patch.isPinned !== undefined) {
+                      update((current) =>
+                        setMockConversationPinned(
+                          current,
+                          conversation.id,
+                          Boolean(patch.isPinned),
+                        ),
+                      );
+                    } else if (patch.archived !== undefined) {
+                      update((current) =>
+                        setMockConversationArchived(
+                          current,
+                          conversation.id,
+                          Boolean(patch.archived),
+                        ),
+                      );
                     }
                   }
 
@@ -189,7 +383,7 @@ export function Sidebar({
                           className="flex items-center gap-1 rounded-md px-2 py-1.5"
                           onSubmit={(event) => {
                             event.preventDefault();
-                            commitRename();
+                            void commitRename();
                           }}
                         >
                           <label className="sr-only" htmlFor={`rename-${conversation.id}`}>
@@ -200,7 +394,7 @@ export function Sidebar({
                             autoFocus
                             value={draftTitle}
                             onChange={(event) => setDraftTitle(event.target.value)}
-                            onBlur={commitRename}
+                            onBlur={() => void commitRename()}
                             className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
                           />
                           <button
@@ -261,7 +455,7 @@ export function Sidebar({
                               <button
                                 type="button"
                                 role="menuitem"
-                                onClick={handleDelete}
+                                onClick={() => void handleDelete()}
                                 className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-accent"
                               >
                                 <Trash2 aria-hidden className="size-4" /> Yes, delete
@@ -291,16 +485,9 @@ export function Sidebar({
                               <button
                                 type="button"
                                 role="menuitem"
-                                onClick={() => {
-                                  update((current) =>
-                                    setMockConversationPinned(
-                                      current,
-                                      conversation.id,
-                                      !conversation.isPinned,
-                                    ),
-                                  );
-                                  closeMenu();
-                                }}
+                                onClick={() =>
+                                  void patchConversation({ isPinned: !conversation.isPinned })
+                                }
                                 className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
                               >
                                 {conversation.isPinned ? (
@@ -316,16 +503,7 @@ export function Sidebar({
                               <button
                                 type="button"
                                 role="menuitem"
-                                onClick={() => {
-                                  update((current) =>
-                                    setMockConversationArchived(
-                                      current,
-                                      conversation.id,
-                                      !isArchived,
-                                    ),
-                                  );
-                                  closeMenu();
-                                }}
+                                onClick={() => void patchConversation({ archived: !isArchived })}
                                 className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
                               >
                                 {isArchived ? (
@@ -360,9 +538,15 @@ export function Sidebar({
       </nav>
 
       <div className="border-t border-border p-3">
-        <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
-          Mock data — development preview. Chats are stored only in this browser.
-        </p>
+        {mode === "api" ? (
+          <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+            Synced with your account database.
+          </p>
+        ) : (
+          <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
+            Mock data — development preview. Chats are stored only in this browser.
+          </p>
+        )}
       </div>
     </div>
   );
