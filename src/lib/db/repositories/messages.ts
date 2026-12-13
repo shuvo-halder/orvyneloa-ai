@@ -384,15 +384,29 @@ export async function transitionAssistantMessage(
 
   assertMessageStatusTransition(current.status, to);
 
+  const now = new Date();
   const [row] = await db
     .update(messages)
     .set({
       status: to,
       ...(content !== undefined ? { content } : {}),
-      completedAt: to === "completed" ? new Date() : current.completedAt,
+      completedAt: to === "completed" ? now : current.completedAt,
+      updatedAt: now,
     })
     .where(eq(messages.id, messageId))
     .returning();
+
+  // Terminal transitions advance the conversation's active leaf so the
+  // next turn's context includes this reply (issue #6). Non-terminal
+  // transitions (pending -> streaming) leave the leaf untouched.
+  const isTerminal =
+    to === "completed" || to === "interrupted" || to === "failed" || to === "cancelled";
+  if (isTerminal) {
+    await db
+      .update(conversations)
+      .set({ lastMessageAt: now, activeLeafMessageId: messageId })
+      .where(eq(conversations.id, current.conversationId));
+  }
 
   return row as MessageRow;
 }
