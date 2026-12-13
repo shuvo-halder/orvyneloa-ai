@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   assertMessageStatusTransition,
   canTransitionMessageStatus,
+  isUniqueViolationError,
   serializeMessage,
 } from "@/lib/db/repositories/messages";
 import { createUserMessageSchema, listMessagesQuerySchema } from "@/lib/validation/messages";
@@ -39,6 +40,18 @@ describe("message validation schemas", () => {
   it("defaults message listing to the active branch", () => {
     expect(listMessagesQuerySchema.parse({}).branch).toBe("active");
     expect(listMessagesQuerySchema.parse({ branch: "all" }).branch).toBe("all");
+  });
+});
+
+describe("isUniqueViolationError (issue #36)", () => {
+  it("detects SQLSTATE 23505 and duplicate-key messages only", () => {
+    expect(isUniqueViolationError({ code: "23505" })).toBe(true);
+    expect(
+      isUniqueViolationError(new Error("duplicate key value violates unique constraint")),
+    ).toBe(true);
+    expect(isUniqueViolationError(new Error("connection refused"))).toBe(false);
+    expect(isUniqueViolationError(null)).toBe(false);
+    expect(isUniqueViolationError("23505")).toBe(false);
   });
 });
 

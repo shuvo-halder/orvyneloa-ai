@@ -1,6 +1,9 @@
 import { getDb } from "@/lib/db/client";
 import { getOwnedConversation } from "@/lib/db/repositories/conversations";
-import { reconcileStaleStreamingMessages } from "@/lib/db/repositories/messages";
+import {
+  hasActiveStreamingAssistant,
+  reconcileStaleStreamingMessages,
+} from "@/lib/db/repositories/messages";
 import {
   assertRequestOrigin,
   errorResponse,
@@ -65,6 +68,15 @@ export async function POST(request: Request) {
 
     // Best-effort stale-stream reconciliation (MN-P04-007).
     await reconcileStaleStreamingMessages(getDb(), 5).catch(() => 0);
+
+    // Single-active-stream guard (issue #36): 409 JSON before SSE starts.
+    if (await hasActiveStreamingAssistant(getDb(), input.conversationId).catch(() => false)) {
+      return errorResponse(
+        "STREAM_ACTIVE",
+        "Another response is still generating in this conversation.",
+        409,
+      );
+    }
 
     return await chatSseResponse({
       db: getDb(),

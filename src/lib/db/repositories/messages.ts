@@ -330,6 +330,34 @@ export async function getOwnedMessageById(
   return owned?.message ?? null;
 }
 
+/** True when a pending/streaming assistant exists for the conversation. */
+export async function hasActiveStreamingAssistant(
+  db: Db,
+  conversationId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        eq(messages.role, "assistant"),
+        inArray(messages.status, ["pending", "streaming"]),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Detect a PostgreSQL unique-violation error (SQLSTATE 23505). */
+export function isUniqueViolationError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const record = error as Record<string, unknown>;
+  if (record["code"] === "23505") return true;
+  const message = error instanceof Error ? error.message : "";
+  return message.toLowerCase().includes("duplicate key");
+}
+
 /** Find a user message by its idempotency key within a conversation. */
 export async function findUserMessageByIdempotencyKey(
   db: Db,

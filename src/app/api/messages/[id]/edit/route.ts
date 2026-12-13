@@ -8,6 +8,7 @@ import {
   findAssistantReplyForUserMessage,
   findUserMessageByIdempotencyKey,
   getOwnedMessageById,
+  isUniqueViolationError,
   reconcileStaleStreamingMessages,
 } from "@/lib/db/repositories/messages";
 import {
@@ -46,14 +47,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const db = getDb();
 
     const raced = await findUserMessageByIdempotencyKey(db, target.conversationId, editKey);
-    const newUser =
-      raced ??
-      (await createUserMessage(db, user.id, {
-        conversationId: target.conversationId,
-        content: input.content,
-        parentMessageId: target.parentMessageId,
-        idempotencyKey: editKey,
-      }));
+    let newUser = raced;
+    if (!newUser) {
+      try {
+        newUser = await createUserMessage(db, user.id, {
+          conversationId: target.conversationId,
+          content: input.content,
+          parentMessageId: target.parentMessageId,
+          idempotencyKey: editKey,
+        });
+      } catch (error) {
+        // Concurrent duplicate won the insert race: reuse its row.
+        if (!isUniqueViolationError(error)) throw error;
+        newUser = await findUserMessageByIdempotencyKey(db, target.conversationId, editKey);
+        if (!newUser) throw error;
+      }
+    }
 
     await reconcileStaleStreamingMessages(db, 5).catch(() => 0);
 

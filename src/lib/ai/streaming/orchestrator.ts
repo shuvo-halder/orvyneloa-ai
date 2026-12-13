@@ -36,6 +36,8 @@ import {
   getActiveBranchMessages,
   getMessagePath,
   getOwnedMessageById,
+  hasActiveStreamingAssistant,
+  isUniqueViolationError,
   transitionAssistantMessage,
   updateAssistantContent,
   type MessageRow,
@@ -463,6 +465,46 @@ export async function executeChatTurn(
   const freeOnly = settings?.freeOnly ?? true;
   const fallbackEnabled = settings?.fallbackEnabled ?? false;
 
+  const emitExistingTurn = async (
+    existingUser: MessageRow,
+  ): Promise<{ status: "completed" | "cancelled" | "interrupted" | "failed" }> => {
+    const existingAssistant = await findAssistantReplyForUserMessage(db, existingUser.id);
+    await emit({
+      type: "message.created",
+      conversationId: input.conversationId,
+      userMessageId: existingUser.id,
+      assistantMessageId: existingAssistant?.id ?? null,
+    });
+    if (
+      existingAssistant &&
+      (existingAssistant.status === "pending" || existingAssistant.status === "streaming")
+    ) {
+      await emit({
+        type: "error",
+        assistantMessageId: existingAssistant.id,
+        code: "STREAM_ACTIVE",
+        message: "This request is still generating in another response.",
+        retryable: true,
+      });
+      await emit({ type: "done", assistantMessageId: existingAssistant.id, status: "failed" });
+      return { status: "failed" };
+    }
+    const status = (existingAssistant?.status ?? "completed") as
+      "completed" | "cancelled" | "interrupted" | "failed";
+    await emit({ type: "done", assistantMessageId: existingAssistant?.id ?? null, status });
+    return { status };
+  };
+
+  const assertNoActiveStream = async () => {
+    if (await hasActiveStreamingAssistant(db, input.conversationId)) {
+      throw new OrchestratorError(
+        "STREAM_ACTIVE",
+        "Another response is still generating in this conversation.",
+        409,
+      );
+    }
+  };
+
   let userMessage: MessageRow;
   let previousBranch: MessageRow[];
   let history: ProviderMessage[];
@@ -483,6 +525,17 @@ export async function executeChatTurn(
           userMessageId: dup.parentMessageId ?? "",
           assistantMessageId: dup.id,
         });
+        if (dup.status === "pending" || dup.status === "streaming") {
+          await emit({
+            type: "error",
+            assistantMessageId: dup.id,
+            code: "STREAM_ACTIVE",
+            message: "This request is still generating in another response.",
+            retryable: true,
+          });
+          await emit({ type: "done", assistantMessageId: dup.id, status: "failed" });
+          return { status: "failed" };
+        }
         const status = dup.status as "completed" | "cancelled" | "interrupted" | "failed";
         await emit({ type: "done", assistantMessageId: dup.id, status });
         return { status };
@@ -493,6 +546,7 @@ export async function executeChatTurn(
     if (!existing || existing.conversationId !== input.conversationId || existing.role !== "user") {
       throw new ResourceNotFoundError();
     }
+    await assertNoActiveStream();
     userMessage = existing;
     previousBranch = await getMessagePath(db, input.userId, existing.id);
     history = previousBranch
@@ -506,28 +560,33 @@ export async function executeChatTurn(
       input.idempotencyKey,
     );
     if (existingUser) {
-      const existingAssistant = await findAssistantReplyForUserMessage(db, existingUser.id);
-      await emit({
-        type: "message.created",
-        conversationId: input.conversationId,
-        userMessageId: existingUser.id,
-        assistantMessageId: existingAssistant?.id ?? null,
-      });
-      const status = (existingAssistant?.status ?? "completed") as
-        "completed" | "cancelled" | "interrupted" | "failed";
-      await emit({ type: "done", assistantMessageId: existingAssistant?.id ?? null, status });
-      return { status };
+      return emitExistingTurn(existingUser);
     }
+
+    await assertNoActiveStream();
 
     previousBranch = await getActiveBranchMessages(db, input.userId, input.conversationId);
     const parentMessage = previousBranch.at(-1) ?? null;
 
-    userMessage = await createUserMessage(db, input.userId, {
-      conversationId: input.conversationId,
-      content: input.content,
-      parentMessageId: parentMessage?.id ?? null,
-      idempotencyKey: input.idempotencyKey,
-    });
+    try {
+      userMessage = await createUserMessage(db, input.userId, {
+        conversationId: input.conversationId,
+        content: input.content,
+        parentMessageId: parentMessage?.id ?? null,
+        idempotencyKey: input.idempotencyKey,
+      });
+    } catch (error) {
+      // Concurrent duplicate raced the pre-check: the unique index won.
+      if (isUniqueViolationError(error)) {
+        const raced = await findUserMessageByIdempotencyKey(
+          db,
+          input.conversationId,
+          input.idempotencyKey,
+        );
+        if (raced) return emitExistingTurn(raced);
+      }
+      throw error;
+    }
 
     history = [
       ...previousBranch

@@ -1,6 +1,11 @@
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
-import { executeChatTurn, type ChatStreamEvent, type ChatTurnInput } from "./orchestrator";
+import {
+  OrchestratorError,
+  executeChatTurn,
+  type ChatStreamEvent,
+  type ChatTurnInput,
+} from "./orchestrator";
 
 /**
  * Shared SSE response builder for chat turns (MN-P04-006/007,
@@ -45,7 +50,15 @@ export async function chatSseResponse(options: {
       try {
         await executeChatTurn(db, input, abortController.signal, emit);
       } catch (error) {
-        if (error instanceof ResourceNotFoundError) {
+        if (error instanceof OrchestratorError) {
+          emit({
+            type: "error",
+            assistantMessageId: null,
+            code: error.code,
+            message: error.message,
+            retryable: error.status >= 500,
+          });
+        } else if (error instanceof ResourceNotFoundError) {
           emit({
             type: "error",
             assistantMessageId: null,
