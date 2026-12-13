@@ -29,6 +29,21 @@ export function getActivePath<T extends BranchableMessage>(
   return path.reverse();
 }
 
+/**
+ * Tip of the currently displayed branch (issue #18): the last message
+ * on the active path, NOT the array-last message across all branches.
+ * Falls back to the array-last message only when no leaf is set.
+ * Returns null for an empty conversation or a dangling leaf id.
+ */
+export function getActivePathTipId<T extends BranchableMessage>(
+  messages: readonly T[],
+  leafId: string | null | undefined,
+): string | null {
+  const effectiveLeaf = leafId ?? messages.at(-1)?.id ?? null;
+  if (!effectiveLeaf) return null;
+  return getActivePath(messages, effectiveLeaf).at(-1)?.id ?? null;
+}
+
 export interface SiblingPosition {
   index: number;
   total: number;

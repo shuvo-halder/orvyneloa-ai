@@ -20,6 +20,12 @@ interface MessageListProps {
   /** Edit a user message / regenerate an assistant reply (MN-P05-005). */
   onEditUser?: (message: MockMessage) => void;
   onRegenerate?: (message: MockMessage) => void;
+  /**
+   * True while a reply is streaming (issue #18): branch switching,
+   * Edit, and Regenerate controls are disabled so the user cannot
+   * hide the streaming reply mid-flight or silently no-op an edit.
+   */
+  streaming?: boolean;
 }
 
 const NEAR_BOTTOM_PX = 120;
@@ -64,6 +70,7 @@ export function MessageList({
   onSwitchBranch,
   onEditUser,
   onRegenerate,
+  streaming = false,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
@@ -194,7 +201,7 @@ export function MessageList({
                             >
                               <button
                                 type="button"
-                                disabled={!controls.previousId}
+                                disabled={streaming || !controls.previousId}
                                 onClick={() =>
                                   controls.previousId && onSwitchBranch(controls.previousId)
                                 }
@@ -208,7 +215,7 @@ export function MessageList({
                               </span>
                               <button
                                 type="button"
-                                disabled={!controls.nextId}
+                                disabled={streaming || !controls.nextId}
                                 onClick={() => controls.nextId && onSwitchBranch(controls.nextId)}
                                 aria-label="Next response branch"
                                 className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
@@ -221,9 +228,10 @@ export function MessageList({
                       {message.role === "user" && onEditUser ? (
                         <button
                           type="button"
+                          disabled={streaming}
                           onClick={() => onEditUser(message)}
                           aria-label="Edit message"
-                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
                         >
                           <Pencil aria-hidden className="size-3.5" /> Edit
                         </button>
@@ -231,13 +239,14 @@ export function MessageList({
                       {message.role === "assistant" && onRegenerate ? (
                         <button
                           type="button"
+                          disabled={streaming}
                           onClick={() => onRegenerate(message)}
                           aria-label={
                             message.status === "failed" || message.status === "interrupted"
                               ? "Retry response"
                               : "Regenerate response"
                           }
-                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                          className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
                         >
                           <RefreshCw aria-hidden className="size-3.5" />
                           {message.status === "failed" || message.status === "interrupted"

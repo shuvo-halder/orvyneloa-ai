@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer } from "@/components/chat/composer";
 import { MarkdownMessage } from "@/components/chat/markdown-message";
 import { MessageList } from "@/components/chat/message-list";
-import { getActivePath, getSiblingPosition } from "@/lib/chat/branching";
+import { getActivePath, getActivePathTipId, getSiblingPosition } from "@/lib/chat/branching";
 import {
   appendMockMessage,
   setMockActiveLeaf,
@@ -115,13 +115,16 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
   function handleSend(content: string) {
     if (!conversation || streamingId) return;
 
-    const parentMessage = conversation.messages[conversation.messages.length - 1] ?? null;
+    // Issue #18: parent to the ACTIVE branch tip, not the array-last
+    // message — after switching to an older branch, sending must not
+    // silently jump to the newest branch's tip.
+    const parentId = getActivePathTipId(conversation.messages, conversation.activeLeafId);
 
     let userMessageId = "";
     let assistantMessageId = "";
     update((current) => {
       const withUser = appendMockMessage(current, conversationId, {
-        parentId: parentMessage?.id ?? null,
+        parentId,
         role: "user",
         content,
         status: "completed",
@@ -250,13 +253,18 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
           conversation.messages,
           conversation.activeLeafId ?? conversation.messages.at(-1)?.id ?? null,
         )}
+        streaming={streamingId !== null}
         branchControlsFor={(message) =>
           message.role === "assistant" ? getSiblingPosition(conversation.messages, message) : null
         }
-        onSwitchBranch={(leafId) =>
-          update((current) => setMockActiveLeaf(current, conversationId, leafId))
-        }
-        onEditUser={(message) => setEditing({ id: message.id, draft: message.content })}
+        onSwitchBranch={(leafId) => {
+          if (streamingId) return;
+          update((current) => setMockActiveLeaf(current, conversationId, leafId));
+        }}
+        onEditUser={(message) => {
+          if (streamingId) return;
+          setEditing({ id: message.id, draft: message.content });
+        }}
         onRegenerate={handleRegenerate}
         renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
       />
@@ -372,6 +380,9 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   );
 
   async function handleSwitchBranch(leafMessageId: string) {
+    // Issue #18: never hide the streaming reply by switching branches
+    // mid-stream (tokens would keep appending to the hidden branch).
+    if (streaming) return;
     const previous = activeLeafId;
     setActiveLeafId(leafMessageId);
     try {
@@ -714,6 +725,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         messages={displayedMessages}
         loading={loading}
         error={error}
+        streaming={streaming}
         onRetry={() => {
           setLoading(true);
           void load();
@@ -722,7 +734,10 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           message.role === "assistant" ? getSiblingPosition(messages, message) : null
         }
         onSwitchBranch={(leafId) => void handleSwitchBranch(leafId)}
-        onEditUser={(message) => setEditingReal({ id: message.id, draft: message.content })}
+        onEditUser={(message) => {
+          if (streaming) return;
+          setEditingReal({ id: message.id, draft: message.content });
+        }}
         onRegenerate={(message) => void handleRegenerateReal(message)}
         renderAssistantContent={(message) => <MarkdownMessage content={message.content} />}
       />
