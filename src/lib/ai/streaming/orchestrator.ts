@@ -369,6 +369,53 @@ async function resolveTarget(
   return null;
 }
 
+interface Candidate {
+  definition: ModelDefinition;
+  dbRow?: DbModelRow;
+}
+
+async function listCandidates(db: Db): Promise<Candidate[]> {
+  const dbModels = await loadDbModels(db).catch(() => [] as DbModelRow[]);
+  if (dbModels.length > 0) {
+    return dbModels.map((row) => ({ definition: definitionFromDbRow(row), dbRow: row }));
+  }
+  return MODELS.map((definition) => ({ definition }));
+}
+
+/**
+ * Fallback target search (issue #11): first eligible candidate on a
+ * DIFFERENT provider than the failed attempt. Iterates all candidates
+ * instead of taking auto mode's first match (which may be the same
+ * provider that just failed).
+ */
+async function findFallbackTarget(
+  db: Db,
+  userId: string,
+  settings: RoutingSettings | null | undefined,
+  excludeProviderSlug: string,
+): Promise<ResolvedTarget | null> {
+  const candidates = await listCandidates(db);
+  const dbProviders = await loadDbProviders(db);
+  const pricingMaxAgeDays = parseServerEnv(process.env).PRICING_MAX_AGE_DAYS;
+
+  for (const candidate of candidates) {
+    if (candidate.definition.providerSlug === excludeProviderSlug) continue;
+    const provider = effectiveProvider(candidate.definition.providerSlug, dbProviders);
+    if (!provider) continue;
+    const consented = await hasConsent(db, userId, candidate.definition.providerSlug);
+    const eligibility = evaluateEligibility(candidate.definition, provider, {
+      freeOnly: settings?.freeOnly ?? true,
+      consented,
+      requiredCapabilities: ["streaming", "text"],
+      pricingMaxAgeDays,
+    });
+    if (!eligibility.eligible) continue;
+    const target = toTarget(candidate.definition, candidate.dbRow, consented, provider);
+    if (target) return target;
+  }
+  return null;
+}
+
 function createAdapterFor(target: ResolvedTarget): ProviderAdapter {
   if (target.provider.slug === "mock") {
     return mockProvider;
@@ -571,12 +618,8 @@ export async function executeChatTurn(
   let estimatedInputTokens = 0;
 
   try {
-    const limits = resolveContextLimits({
-      modelContextWindow: target.definition.contextWindow,
-      modelMaxOutputTokens: target.definition.maxOutputTokens,
-      userContextLimit: settings?.contextTokenLimit ?? null,
-      userMaxOutputTokens: settings?.maxOutputTokens ?? null,
-    });
+    // Limits/context are resolved per attempt (issue #11): a fallback
+    // model with a smaller window must receive its own budget.
     // Optional summarization (MN-P05-003): only when the user enabled
     // it in settings; covered messages are replaced by the extractive
     // summary for this request only — history stays stored verbatim.
@@ -591,36 +634,47 @@ export async function executeChatTurn(
           (m) => m.id === latestSummary.coversToMessageId,
         );
         if (coverIndex >= 0) {
+          const slice = previousBranch.slice(coverIndex + 1);
           effectiveHistory = [
-            ...previousBranch
-              .slice(coverIndex + 1)
+            ...slice
               .filter((m) => m.role === "user" || m.role === "assistant")
               .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-            { role: "user" as const, content: input.content },
           ];
+          // Append the current user message only when the slice does
+          // not already include it (existing-user/edit/regenerate path
+          // has it as the path tail) — avoids duplicating the prompt.
+          if (!slice.some((m) => m.id === userMessage.id)) {
+            effectiveHistory.push({ role: "user", content: input.content });
+          }
           summaryText = latestSummary.content;
         }
       }
     }
 
-    const built = buildContext({
-      systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
-      summary: summaryText,
-      history: effectiveHistory,
-      contextLimit: limits.contextLimit,
-      maxOutputTokens: limits.maxOutputTokens,
-      safetyMarginTokens: limits.safetyMarginTokens,
-    });
-    estimatedInputTokens = built.estimatedInputTokens;
-    if (built.truncated) {
-      await emit({
-        type: "context.truncated",
-        assistantMessageId: assistant.id,
-        droppedMessageCount: built.droppedMessageCount,
-      });
-    }
-
     const runAttempt = async (attemptTarget: ResolvedTarget, attemptAssistant: MessageRow) => {
+      const limits = resolveContextLimits({
+        modelContextWindow: attemptTarget.definition.contextWindow,
+        modelMaxOutputTokens: attemptTarget.definition.maxOutputTokens,
+        userContextLimit: settings?.contextTokenLimit ?? null,
+        userMaxOutputTokens: settings?.maxOutputTokens ?? null,
+      });
+      const built = buildContext({
+        systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
+        summary: summaryText,
+        history: effectiveHistory,
+        contextLimit: limits.contextLimit,
+        maxOutputTokens: limits.maxOutputTokens,
+        safetyMarginTokens: limits.safetyMarginTokens,
+      });
+      estimatedInputTokens = built.estimatedInputTokens;
+      if (built.truncated) {
+        await emit({
+          type: "context.truncated",
+          assistantMessageId: attemptAssistant.id,
+          droppedMessageCount: built.droppedMessageCount,
+        });
+      }
+
       let lastPersistedLength = 0;
       let lastPersistAt = Date.now();
       let yieldedLength = 0;
@@ -673,25 +727,13 @@ export async function executeChatTurn(
         () => undefined,
       );
 
-      const fallbackInput: ChatTurnInput = {
-        ...input,
-        mode: "auto",
-        modelId: null,
-        providerSlug: null,
-        modelKey: null,
-      };
-      const fallbackTarget = await resolveTarget(
+      const fallbackTarget = await findFallbackTarget(
         db,
         input.userId,
-        fallbackInput,
-        conversation,
         settings,
+        activeTarget.definition.providerSlug,
       );
-      if (
-        fallbackTarget &&
-        fallbackTarget.definition.providerSlug !== activeTarget.definition.providerSlug &&
-        eligibilityOf(fallbackTarget).eligible
-      ) {
+      if (fallbackTarget) {
         activeTarget = fallbackTarget;
         assistant = await createAssistantMessage(db, input.userId, {
           conversationId: input.conversationId,
@@ -702,6 +744,12 @@ export async function executeChatTurn(
           modelKey: activeTarget.definition.modelKey,
         });
         await transitionAssistantMessage(db, input.userId, assistant.id, "streaming");
+        await emit({
+          type: "message.created",
+          conversationId: input.conversationId,
+          userMessageId: userMessage.id,
+          assistantMessageId: assistant.id,
+        });
         await emit({
           type: "assistant.started",
           assistantMessageId: assistant.id,

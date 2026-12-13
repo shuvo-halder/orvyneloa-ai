@@ -486,7 +486,9 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           if (raw.event === "message.created" && typeof payload.assistantMessageId === "string") {
             const realId = payload.assistantMessageId;
             setMessages((current) =>
-              current.map((m) => (m.id === tempAssistantId ? { ...m, id: realId } : m)),
+              // Remap whichever id the streaming bubble currently has
+              // (temp, then first-attempt real, then fallback real).
+              current.map((m) => (m.id === assistantId ? { ...m, id: realId } : m)),
             );
             assistantId = realId;
           } else if (raw.event === "delta" && typeof payload.text === "string") {
