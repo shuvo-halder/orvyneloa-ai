@@ -85,6 +85,15 @@ export function buildContext(input: BuildContextInput): BuiltContext {
     selected.push(message);
     used += cost;
   }
+  // The newest message must never be silently dropped (issue #10):
+  // if even it does not fit, fail loudly instead of sending a context
+  // without the user's current question.
+  if (input.history.length > 0 && selected.length === 0) {
+    throw new ContextTooLargeError(
+      "The latest message does not fit within the model context budget.",
+    );
+  }
+
   selected.reverse();
   messages.push(...selected);
 
