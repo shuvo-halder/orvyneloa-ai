@@ -23,7 +23,24 @@ export interface RateLimitStore {
    * when the stored window differs from `windowStart`.
    */
   increment(key: string, windowStart: Date, expiresAt: Date): Promise<number>;
+  /**
+   * Optional (issue #23): delete buckets expired at or before `now`
+   * and return how many rows were removed. Stores that support it get
+   * opportunistic throttled cleanup from `consumeRateLimit`.
+   */
+  cleanupExpired?(now: Date): Promise<number>;
 }
+
+/** Mutable throttle state for opportunistic cleanup (issue #23). */
+export interface RateLimitCleanupState {
+  /** Epoch ms of the last cleanup attempt; 0 = never. */
+  lastCleanupAtMs: number;
+}
+
+/** Minimum in-process interval between opportunistic cleanups. */
+export const RATE_LIMIT_CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+
+const defaultCleanupState: RateLimitCleanupState = { lastCleanupAtMs: 0 };
 
 export interface RateLimitPolicy {
   /** Bucket prefix, e.g. "login". */
@@ -93,15 +110,47 @@ export function rateLimitWindow(
   };
 }
 
+/**
+ * Best-effort opportunistic cleanup (issue #23): runs the store's
+ * expired-bucket sweep at most once per interval per process, and
+ * never throws into the request path — a cleanup failure is
+ * swallowed (and still throttles, so a broken sweep cannot hammer
+ * the DB on every request). Returns rows removed (0 when skipped,
+ * unsupported, or failed).
+ */
+export async function maybeCleanupExpiredRateLimits(
+  store: RateLimitStore,
+  now: Date = new Date(),
+  state: RateLimitCleanupState = defaultCleanupState,
+  intervalMs: number = RATE_LIMIT_CLEANUP_INTERVAL_MS,
+): Promise<number> {
+  if (!store.cleanupExpired) return 0;
+  if (now.getTime() - state.lastCleanupAtMs < intervalMs) return 0;
+
+  // Stamp before awaiting so concurrent consumes do not stampede.
+  state.lastCleanupAtMs = now.getTime();
+  try {
+    return await store.cleanupExpired(now);
+  } catch {
+    return 0;
+  }
+}
+
 export async function consumeRateLimit(
   store: RateLimitStore,
   policy: RateLimitPolicy,
   identifier: string,
   now: Date = new Date(),
+  cleanupState: RateLimitCleanupState = defaultCleanupState,
 ): Promise<RateLimitResult> {
   const { windowStart, expiresAt } = rateLimitWindow(now, policy.windowSeconds);
   const key = rateLimitKey(policy.bucket, identifier);
   const count = await store.increment(key, windowStart, expiresAt);
+
+  // Issue #23: every production consume path (chat, login, API,
+  // data-delete) funnels through here, so expired buckets are swept
+  // opportunistically instead of accumulating forever.
+  await maybeCleanupExpiredRateLimits(store, now, cleanupState);
 
   return {
     allowed: count <= policy.limit,
@@ -130,10 +179,17 @@ export function createDrizzleRateLimitStore(db: Db): RateLimitStore {
 
       return row?.count ?? 1;
     },
+    async cleanupExpired(now) {
+      return cleanupExpiredRateLimits(db, now);
+    },
   };
 }
 
-/** Delete expired buckets. Returns how many rows were removed. */
+/**
+ * Delete expired buckets. Returns how many rows were removed.
+ * Called opportunistically (throttled) from `consumeRateLimit` via
+ * `maybeCleanupExpiredRateLimits` (issue #23).
+ */
 export async function cleanupExpiredRateLimits(db: Db, now: Date = new Date()): Promise<number> {
   const deleted = await db
     .delete(rateLimits)

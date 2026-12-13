@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { checkDatabaseConnection, type Db } from "@/lib/db/client";
 import * as appSchema from "@/lib/db/schema";
 import * as authSchema from "@/lib/db/auth-schema";
+import { cleanupExpiredRateLimits } from "@/lib/security/rate-limit";
 import { createConversation, getOwnedConversation } from "@/lib/db/repositories/conversations";
 import {
   createAssistantMessage,
@@ -48,6 +49,43 @@ describeDatabase("database integration (requires TEST_DATABASE_URL)", () => {
       expect(rows[0]?.count).toBe(1);
     } finally {
       await pool.query("delete from rate_limits where key = $1", [key]).catch(() => undefined);
+      await pool.end().catch(() => undefined);
+    }
+  });
+
+  it("cleanupExpiredRateLimits removes expired rows and keeps fresh ones (issue #23)", async () => {
+    const pool = new Pool({ connectionString });
+    const db = drizzle(pool, { schema: { ...appSchema, ...authSchema } }) as unknown as Db;
+    const base = `test-cleanup:${crypto.randomUUID()}`;
+    const expiredKey = `${base}:expired`;
+    const freshKey = `${base}:fresh`;
+    const now = new Date();
+
+    try {
+      await pool.query(
+        "insert into rate_limits (key, window_start, count, expires_at) values ($1, $2, 1, $3), ($4, $5, 1, $6)",
+        [
+          expiredKey,
+          new Date(now.getTime() - 120_000),
+          new Date(now.getTime() - 60_000),
+          freshKey,
+          now,
+          new Date(now.getTime() + 60_000),
+        ],
+      );
+
+      const removed = await cleanupExpiredRateLimits(db, now);
+      expect(removed).toBeGreaterThanOrEqual(1);
+
+      const { rows } = await pool.query<{ key: string }>(
+        "select key from rate_limits where key in ($1, $2)",
+        [expiredKey, freshKey],
+      );
+      expect(rows.map((r) => r.key)).toEqual([freshKey]);
+    } finally {
+      await pool
+        .query("delete from rate_limits where key in ($1, $2)", [expiredKey, freshKey])
+        .catch(() => undefined);
       await pool.end().catch(() => undefined);
     }
   });
