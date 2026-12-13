@@ -16,7 +16,7 @@ import {
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
 import { formatContextNotice } from "@/lib/chat/context-notice";
 import { conversationToMarkdown, exportFilename } from "@/lib/chat/export";
-import { parseSseChunk, readModelSelection } from "@/lib/chat/sse";
+import { parseSseChunk, readModelSelection, remapTempMessageIds } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
 /**
@@ -483,14 +483,24 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
             continue;
           }
 
-          if (raw.event === "message.created" && typeof payload.assistantMessageId === "string") {
-            const realId = payload.assistantMessageId;
+          if (raw.event === "message.created") {
+            const realUserId =
+              typeof payload.userMessageId === "string" ? payload.userMessageId : null;
+            const realAssistantId =
+              typeof payload.assistantMessageId === "string" ? payload.assistantMessageId : null;
+            // Remap BOTH temp ids (issue #17): the user temp id (so
+            // Edit targets the real row) and whichever assistant id
+            // the streaming bubble currently has (temp, first-attempt
+            // real, then fallback real).
             setMessages((current) =>
-              // Remap whichever id the streaming bubble currently has
-              // (temp, then first-attempt real, then fallback real).
-              current.map((m) => (m.id === assistantId ? { ...m, id: realId } : m)),
+              remapTempMessageIds(current, {
+                tempUserId,
+                realUserId,
+                currentAssistantId: assistantId,
+                realAssistantId,
+              }),
             );
-            assistantId = realId;
+            if (realAssistantId) assistantId = realAssistantId;
           } else if (raw.event === "delta" && typeof payload.text === "string") {
             const delta = payload.text;
             setMessages((current) =>

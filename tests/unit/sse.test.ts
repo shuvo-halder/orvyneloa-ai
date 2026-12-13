@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseModelSelection, parseSseChunk } from "@/lib/chat/sse";
+import { parseModelSelection, parseSseChunk, remapTempMessageIds } from "@/lib/chat/sse";
 
 describe("parseSseChunk", () => {
   it("parses complete events and keeps partial rest", () => {
@@ -23,6 +23,50 @@ describe("parseSseChunk", () => {
   it("joins multi-line data", () => {
     const { events } = parseSseChunk("event: delta\ndata: line1\ndata: line2\n\n");
     expect(events[0]?.data).toBe("line1\nline2");
+  });
+});
+
+describe("remapTempMessageIds (issue #17)", () => {
+  it("remaps user and assistant temp ids and fixes parent links", () => {
+    const messages = [
+      { id: "tmp-user", parentId: "prev" },
+      { id: "tmp-asst", parentId: "tmp-user" },
+    ];
+
+    const remapped = remapTempMessageIds(messages, {
+      tempUserId: "tmp-user",
+      realUserId: "real-user",
+      currentAssistantId: "tmp-asst",
+      realAssistantId: "real-asst",
+    });
+
+    expect(remapped).toEqual([
+      { id: "real-user", parentId: "prev" },
+      { id: "real-asst", parentId: "real-user" },
+    ]);
+  });
+
+  it("remaps a fallback assistant id on a second message.created", () => {
+    const messages = [{ id: "real-asst-1", parentId: "real-user" }];
+    const remapped = remapTempMessageIds(messages, {
+      tempUserId: "tmp-user",
+      realUserId: "real-user",
+      currentAssistantId: "real-asst-1",
+      realAssistantId: "real-asst-2",
+    });
+    expect(remapped[0]?.id).toBe("real-asst-2");
+  });
+
+  it("leaves messages untouched when server ids are null", () => {
+    const messages = [{ id: "tmp-user", parentId: null }];
+    expect(
+      remapTempMessageIds(messages, {
+        tempUserId: "tmp-user",
+        realUserId: null,
+        currentAssistantId: "tmp-asst",
+        realAssistantId: null,
+      }),
+    ).toEqual(messages);
   });
 });
 

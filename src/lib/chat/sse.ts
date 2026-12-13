@@ -30,6 +30,42 @@ export function parseSseChunk(buffer: string): { events: RawSseEvent[]; rest: st
   return { events, rest };
 }
 
+export interface RemappableMessage {
+  id: string;
+  parentId: string | null;
+}
+
+/**
+ * Remap optimistic temp IDs to server IDs on `message.created`
+ * (issue #17): both the user temp id and whichever assistant id is
+ * currently streaming (temp, first-attempt real, or fallback real)
+ * are replaced, and child parent links follow the user remap.
+ * Pure + unit-tested.
+ */
+export function remapTempMessageIds<T extends RemappableMessage>(
+  messages: readonly T[],
+  remap: {
+    tempUserId: string;
+    realUserId: string | null;
+    currentAssistantId: string;
+    realAssistantId: string | null;
+  },
+): T[] {
+  return messages.map((message) => {
+    let next = message;
+    if (remap.realUserId && next.id === remap.tempUserId) {
+      next = { ...next, id: remap.realUserId };
+    }
+    if (remap.realAssistantId && next.id === remap.currentAssistantId) {
+      next = { ...next, id: remap.realAssistantId };
+    }
+    if (remap.realUserId && next.parentId === remap.tempUserId) {
+      next = { ...next, parentId: remap.realUserId };
+    }
+    return next;
+  });
+}
+
 export interface ModelSelection {
   mode: "manual" | "auto";
   providerSlug?: string;
