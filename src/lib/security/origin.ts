@@ -46,9 +46,11 @@ function normalizedOrigin(value: string | null | undefined): string | null {
 /**
  * Decide whether a request origin is trusted.
  *
- * - No Origin header (non-browser clients, same-origin GETs): trusted.
- *   State-changing browser requests always send Origin in practice,
- *   and cookie SameSite + JSON content-type checks provide depth.
+ * - No Origin header: NOT trusted (issue #15). Every caller of this
+ *   check is a cookie-authenticated browser mutation, and modern
+ *   browsers always send Origin on POST/PATCH/DELETE fetches; a
+ *   header-less "simple request" must not fall through to SameSite
+ *   alone. There is no non-browser API client to accommodate.
  * - Origin present: must be in the allowlist or equal the app origin.
  */
 export function isTrustedOrigin(
@@ -57,9 +59,7 @@ export function isTrustedOrigin(
   appOrigin?: string | null,
 ): boolean {
   const origin = normalizedOrigin(originHeader);
-  if (origin === null) {
-    return originHeader === null || originHeader === undefined || originHeader === "";
-  }
+  if (origin === null) return false;
   if (allowedOrigins.has(origin)) return true;
   const normalizedApp = normalizedOrigin(appOrigin);
   return normalizedApp !== null && normalizedApp === origin;

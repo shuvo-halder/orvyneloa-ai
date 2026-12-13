@@ -71,6 +71,12 @@ export function assertRequestOrigin(request: Request): void {
   assertTrustedOrigin(request.headers.get("origin"), allowed);
 }
 
+/** True when the Content-Type header carries the JSON media type (issue #15). */
+export function isJsonMediaType(contentType: string | null | undefined): boolean {
+  if (!contentType) return false;
+  return contentType.split(";")[0]?.trim().toLowerCase() === "application/json";
+}
+
 export async function readJsonBody(request: Request, maxBytes = 32_768): Promise<unknown> {
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > maxBytes) {
@@ -82,6 +88,14 @@ export async function readJsonBody(request: Request, maxBytes = 32_768): Promise
     throw new HttpError("PAYLOAD_TOO_LARGE", "Request body is too large.", 413);
   }
   if (!text.trim()) return {};
+
+  // Issue #15: a non-empty JSON body must declare the JSON media
+  // type, so header-less/simple requests (e.g. text/plain CSRF
+  // probes) cannot smuggle a body past the origin layer. Empty
+  // bodies stay tolerated for bodyless POSTs.
+  if (!isJsonMediaType(request.headers.get("content-type"))) {
+    throw new HttpError("UNSUPPORTED_MEDIA_TYPE", "Request body must be application/json.", 415);
+  }
 
   try {
     return JSON.parse(text) as unknown;

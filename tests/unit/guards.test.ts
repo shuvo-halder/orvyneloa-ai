@@ -63,9 +63,12 @@ describe("origin validation", () => {
     );
   });
 
-  it("trusts requests without an Origin header (non-browser clients)", () => {
-    expect(isTrustedOrigin(null, allowed)).toBe(true);
-    expect(isTrustedOrigin("", allowed)).toBe(true);
+  it("rejects requests without an Origin header (issue #15 fail-closed)", () => {
+    expect(isTrustedOrigin(null, allowed)).toBe(false);
+    expect(isTrustedOrigin(undefined, allowed)).toBe(false);
+    expect(isTrustedOrigin("", allowed)).toBe(false);
+    expect(isTrustedOrigin("not-a-url", allowed)).toBe(false);
+    expect(() => assertTrustedOrigin(null, allowed)).toThrow(OriginRejectedError);
   });
 
   it("builds the allowlist from environment values", () => {
