@@ -31,6 +31,10 @@ export function sessionUserFromSession(
 export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await auth.api.getSession({
     headers: await headers(),
+    // Issue #14: never trust the 5-minute signed cookie cache for
+    // server-side authorization — always validate against the DB so
+    // sign-out/deletion revokes access immediately.
+    query: { disableCookieCache: true },
   });
   return sessionUserFromSession(session);
 }

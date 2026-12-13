@@ -14,6 +14,7 @@ import { isDeleteConfirmation } from "@/lib/validation/data";
 export default function DataSettingsPage() {
   const router = useRouter();
   const [confirmation, setConfirmation] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -42,7 +43,7 @@ export default function DataSettingsPage() {
       const response = await fetch("/api/data/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmation }),
+        body: JSON.stringify({ confirmation, password }),
       });
       if (!response.ok) {
         let message = "Deletion failed.";
@@ -123,11 +124,22 @@ export default function DataSettingsPage() {
             className="h-10 w-full max-w-xs rounded-md border border-input bg-background px-2 text-sm font-normal"
           />
         </label>
+        <label htmlFor="delete-password" className="flex flex-col gap-2 text-sm font-medium">
+          Re-enter your password
+          <input
+            id="delete-password"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            autoComplete="current-password"
+            className="h-10 w-full max-w-xs rounded-md border border-input bg-background px-2 text-sm font-normal"
+          />
+        </label>
         <div>
           <Button
             type="button"
             variant="destructive"
-            disabled={!isDeleteConfirmation(confirmation) || busy}
+            disabled={!isDeleteConfirmation(confirmation) || !password || busy}
             onClick={() => void handleDelete()}
           >
             {busy ? "Deleting…" : "Delete all my data"}

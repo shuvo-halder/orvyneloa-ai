@@ -15,9 +15,18 @@ describe("delete confirmation (MN-P06-006)", () => {
     expect(isDeleteConfirmation("")).toBe(false);
   });
 
-  it("schema accepts only the exact phrase", () => {
-    expect(deleteDataSchema.parse({ confirmation: DELETE_CONFIRMATION_PHRASE })).toBeTruthy();
-    expect(() => deleteDataSchema.parse({ confirmation: "yes" })).toThrow();
+  it("schema accepts only the exact phrase (with re-auth password, issue #14)", () => {
+    expect(
+      deleteDataSchema.parse({
+        confirmation: DELETE_CONFIRMATION_PHRASE,
+        password: "secret-password",
+      }),
+    ).toBeTruthy();
+    expect(() => deleteDataSchema.parse({ confirmation: "yes", password: "x" })).toThrow();
     expect(() => deleteDataSchema.parse({})).toThrow();
+    expect(() => deleteDataSchema.parse({ confirmation: DELETE_CONFIRMATION_PHRASE })).toThrow();
+    expect(() =>
+      deleteDataSchema.parse({ confirmation: DELETE_CONFIRMATION_PHRASE, password: "" }),
+    ).toThrow();
   });
 });
