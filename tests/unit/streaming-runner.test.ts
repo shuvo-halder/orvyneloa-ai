@@ -49,6 +49,17 @@ describe("buildContext", () => {
     expect(built.messages).toHaveLength(3);
   });
 
+  it("throws instead of silently dropping the newest message (issue #10)", () => {
+    expect(() =>
+      buildContext({
+        history: [{ role: "user", content: "x".repeat(20000) }],
+        contextLimit: 300,
+        maxOutputTokens: 100,
+        safetyMarginTokens: 100,
+      }),
+    ).toThrow(/latest message does not fit/);
+  });
+
   it("throws when the system prompt alone exceeds budget", () => {
     expect(() =>
       buildContext({
