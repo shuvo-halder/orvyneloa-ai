@@ -16,7 +16,7 @@ import {
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
 import { formatContextNotice } from "@/lib/chat/context-notice";
 import { conversationToMarkdown, exportFilename } from "@/lib/chat/export";
-import { parseSseChunk, readModelSelection, remapTempMessageIds } from "@/lib/chat/sse";
+import { consumeChatSseStream, readModelSelection, remapTempMessageIds } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
 /**
@@ -474,68 +474,47 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         return;
       }
 
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error("stream unavailable");
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const { events, rest } = parseSseChunk(buffer);
-        buffer = rest;
-
-        for (const raw of events) {
-          let payload: Record<string, unknown> = {};
-          try {
-            payload = JSON.parse(raw.data) as Record<string, unknown>;
-          } catch {
-            continue;
+      // Shared abortable reader (issue #19): same incremental-render
+      // path as edit/regenerate below.
+      await consumeChatSseStream(response, {
+        onMessageCreated: (realUserId, realAssistantId) => {
+          // Remap BOTH temp ids (issue #17): the user temp id (so
+          // Edit targets the real row) and whichever assistant id
+          // the streaming bubble currently has (temp, first-attempt
+          // real, then fallback real).
+          setMessages((current) =>
+            remapTempMessageIds(current, {
+              tempUserId,
+              realUserId,
+              currentAssistantId: assistantId,
+              realAssistantId,
+            }),
+          );
+          if (realAssistantId) {
+            assistantId = realAssistantId;
+            // Keep the displayed leaf pointing at the (remapped)
+            // streaming bubble, not the stale temp id.
+            setActiveLeafId(realAssistantId);
           }
-
-          if (raw.event === "message.created") {
-            const realUserId =
-              typeof payload.userMessageId === "string" ? payload.userMessageId : null;
-            const realAssistantId =
-              typeof payload.assistantMessageId === "string" ? payload.assistantMessageId : null;
-            // Remap BOTH temp ids (issue #17): the user temp id (so
-            // Edit targets the real row) and whichever assistant id
-            // the streaming bubble currently has (temp, first-attempt
-            // real, then fallback real).
-            setMessages((current) =>
-              remapTempMessageIds(current, {
-                tempUserId,
-                realUserId,
-                currentAssistantId: assistantId,
-                realAssistantId,
-              }),
-            );
-            if (realAssistantId) assistantId = realAssistantId;
-          } else if (raw.event === "delta" && typeof payload.text === "string") {
-            const delta = payload.text;
-            setMessages((current) =>
-              current.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
-            );
-          } else if (raw.event === "context.truncated") {
-            const dropped =
-              typeof payload.droppedMessageCount === "number" ? payload.droppedMessageCount : 0;
-            setContextNotice(formatContextNotice(dropped));
-          } else if (raw.event === "error") {
-            setError(typeof payload.message === "string" ? payload.message : "Generation failed.");
-          } else if (raw.event === "done") {
-            const status = payload.status;
-            if (
-              status === "completed" ||
-              status === "cancelled" ||
-              status === "interrupted" ||
-              status === "failed"
-            ) {
-              patchAssistant({ status });
-            }
+        },
+        onDelta: (delta) => {
+          setMessages((current) =>
+            current.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
+          );
+        },
+        onContextTruncated: (dropped) => setContextNotice(formatContextNotice(dropped)),
+        onError: (message) => setError(message),
+        onDone: (status) => {
+          if (
+            status === "completed" ||
+            status === "cancelled" ||
+            status === "interrupted" ||
+            status === "failed"
+          ) {
+            patchAssistant({ status });
           }
-        }
-      }
+        },
+      });
     } catch {
       if (controller.signal.aborted) {
         patchAssistant({ status: "cancelled" });
@@ -583,69 +562,190 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     }
   }
 
-  async function drainSse(response: Response): Promise<void> {
-    // Edit/regenerate on the real path: drain the SSE stream to
-    // completion (server persists checkpoints), then reload. An
-    // incremental reader is shared with handleSend for new turns.
-    if (!response.ok || !response.body) throw new Error("request failed");
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done } = await reader.read();
-      if (done) break;
+  /**
+   * Shared abortable incremental stream for edit/regenerate
+   * (issue #19): wires the composer Stop button to the fetch via
+   * `abortRef`, renders deltas as they arrive into the optimistic
+   * streaming bubble, remaps temp ids on `message.created`, and
+   * reports whether the stream drained to completion.
+   */
+  async function runBranchStream(opts: {
+    url: string;
+    body: string;
+    tempUserId: string;
+    tempAssistantId: string;
+    failureMessage: string;
+  }): Promise<"drained" | "aborted" | "failed"> {
+    let assistantId = opts.tempAssistantId;
+    const patchAssistant = (patch: Partial<MockMessage>) => {
+      setMessages((current) => current.map((m) => (m.id === assistantId ? { ...m, ...patch } : m)));
+    };
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setStreaming(true);
+    setError(null);
+
+    try {
+      const response = await fetch(opts.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: opts.body,
+        signal: controller.signal,
+      });
+      if (
+        !response.ok ||
+        !(response.headers.get("content-type") ?? "").includes("text/event-stream")
+      ) {
+        throw new Error("stream failed");
+      }
+
+      await consumeChatSseStream(response, {
+        onMessageCreated: (realUserId, realAssistantId) => {
+          setMessages((current) =>
+            remapTempMessageIds(current, {
+              tempUserId: opts.tempUserId,
+              realUserId,
+              currentAssistantId: assistantId,
+              realAssistantId,
+            }),
+          );
+          if (realAssistantId) {
+            assistantId = realAssistantId;
+            setActiveLeafId(realAssistantId);
+          }
+        },
+        onDelta: (delta) => {
+          setMessages((current) =>
+            current.map((m) => (m.id === assistantId ? { ...m, content: m.content + delta } : m)),
+          );
+        },
+        onContextTruncated: (dropped) => setContextNotice(formatContextNotice(dropped)),
+        onError: (message) => setError(message),
+        onDone: (status) => {
+          if (
+            status === "completed" ||
+            status === "cancelled" ||
+            status === "interrupted" ||
+            status === "failed"
+          ) {
+            patchAssistant({ status });
+          }
+        },
+      });
+      return "drained";
+    } catch {
+      if (controller.signal.aborted) {
+        patchAssistant({ status: "cancelled" });
+        return "aborted";
+      }
+      patchAssistant({ status: "failed" });
+      setError(opts.failureMessage);
+      return "failed";
+    } finally {
+      setStreaming(false);
+      abortRef.current = null;
     }
+  }
+
+  function dropTempMessages(...ids: string[]) {
+    setMessages((current) => current.filter((m) => !ids.includes(m.id)));
   }
 
   async function handleEditSaveReal() {
     if (!editingReal || streaming) return;
     const content = editingReal.draft.trim();
     if (!content) return;
-    setStreaming(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/messages/${encodeURIComponent(editingReal.id)}/edit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, clientRequestId: crypto.randomUUID() }),
-      });
-      if (
-        !response.ok ||
-        !(response.headers.get("content-type") ?? "").includes("text/event-stream")
-      ) {
-        throw new Error("edit failed");
-      }
-      await drainSse(response);
-      setEditingReal(null);
-      await load();
-    } catch {
-      setError("Could not save the edited message. Please try again.");
-    } finally {
-      setStreaming(false);
+    const target = messages.find((m) => m.id === editingReal.id);
+    if (!target) return;
+
+    // Optimistic new branch (issue #19): edited user message +
+    // streaming assistant bubble, shown immediately with a live
+    // "Generating…" state and a working Stop button.
+    const tempUserId = `tmp-${crypto.randomUUID()}`;
+    const tempAssistantId = `tmp-${crypto.randomUUID()}`;
+    const previousLeafId = activeLeafId;
+    setActiveLeafId(tempAssistantId);
+    setMessages((current) => [
+      ...current,
+      {
+        id: tempUserId,
+        parentId: target.parentId,
+        role: "user",
+        content,
+        status: "completed",
+        providerSlug: null,
+        modelKey: null,
+        createdAt: Date.now(),
+      },
+      {
+        id: tempAssistantId,
+        parentId: tempUserId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        providerSlug: target.providerSlug ?? "mock",
+        modelKey: target.modelKey ?? "mock-fast",
+        createdAt: Date.now(),
+      },
+    ]);
+
+    const outcome = await runBranchStream({
+      url: `/api/messages/${encodeURIComponent(target.id)}/edit`,
+      body: JSON.stringify({ content, clientRequestId: crypto.randomUUID() }),
+      tempUserId,
+      tempAssistantId,
+      failureMessage: "Could not save the edited message. Please try again.",
+    });
+
+    if (outcome === "failed") {
+      // Nothing was (provably) persisted: drop the optimistic branch
+      // and keep the edit form open with the draft intact.
+      dropTempMessages(tempUserId, tempAssistantId);
+      setActiveLeafId(previousLeafId);
+      return;
     }
+    setEditingReal(null);
+    await load();
   }
 
   async function handleRegenerateReal(message: MockMessage) {
-    if (streaming) return;
-    setStreaming(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/messages/${encodeURIComponent(message.id)}/regenerate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientRequestId: crypto.randomUUID() }),
-      });
-      if (
-        !response.ok ||
-        !(response.headers.get("content-type") ?? "").includes("text/event-stream")
-      ) {
-        throw new Error("regenerate failed");
-      }
-      await drainSse(response);
-      await load();
-    } catch {
-      setError("Could not regenerate the response. Please try again.");
-    } finally {
-      setStreaming(false);
+    if (streaming || !message.parentId) return;
+
+    // Optimistic sibling reply under the same user message; the
+    // original reply stays untouched as the previous sibling.
+    const tempAssistantId = `tmp-${crypto.randomUUID()}`;
+    const previousLeafId = activeLeafId;
+    setActiveLeafId(tempAssistantId);
+    setMessages((current) => [
+      ...current,
+      {
+        id: tempAssistantId,
+        parentId: message.parentId,
+        role: "assistant",
+        content: "",
+        status: "streaming",
+        providerSlug: message.providerSlug ?? "mock",
+        modelKey: message.modelKey ?? "mock-fast",
+        createdAt: Date.now(),
+      },
+    ]);
+
+    const outcome = await runBranchStream({
+      url: `/api/messages/${encodeURIComponent(message.id)}/regenerate`,
+      body: JSON.stringify({ clientRequestId: crypto.randomUUID() }),
+      // Existing user message: remapping it to itself is a no-op.
+      tempUserId: message.parentId,
+      tempAssistantId,
+      failureMessage: "Could not regenerate the response. Please try again.",
+    });
+
+    if (outcome === "failed") {
+      dropTempMessages(tempAssistantId);
+      setActiveLeafId(previousLeafId);
+      return;
     }
+    await load();
   }
 
   async function handleResetContext() {

@@ -66,6 +66,67 @@ export function remapTempMessageIds<T extends RemappableMessage>(
   });
 }
 
+export interface ChatStreamHandlers {
+  onMessageCreated?: (realUserId: string | null, realAssistantId: string | null) => void;
+  onDelta?: (text: string) => void;
+  onDone?: (status: string) => void;
+  onError?: (message: string) => void;
+  onContextTruncated?: (droppedMessageCount: number) => void;
+}
+
+/**
+ * Shared SSE reader for send / edit / regenerate (issue #19).
+ * Drains a `/api/chat`-style event stream and dispatches parsed
+ * events to the handlers, so every streaming action gets the same
+ * incremental rendering and AbortController behaviour. Aborting the
+ * fetch rejects the pending `reader.read()` and propagates here.
+ */
+export async function consumeChatSseStream(
+  response: Response,
+  handlers: ChatStreamHandlers,
+): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("stream unavailable");
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const { events, rest } = parseSseChunk(buffer);
+    buffer = rest;
+
+    for (const raw of events) {
+      let payload: Record<string, unknown> = {};
+      try {
+        payload = JSON.parse(raw.data) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+
+      if (raw.event === "message.created") {
+        handlers.onMessageCreated?.(
+          typeof payload.userMessageId === "string" ? payload.userMessageId : null,
+          typeof payload.assistantMessageId === "string" ? payload.assistantMessageId : null,
+        );
+      } else if (raw.event === "delta" && typeof payload.text === "string") {
+        handlers.onDelta?.(payload.text);
+      } else if (raw.event === "context.truncated") {
+        handlers.onContextTruncated?.(
+          typeof payload.droppedMessageCount === "number" ? payload.droppedMessageCount : 0,
+        );
+      } else if (raw.event === "error") {
+        handlers.onError?.(
+          typeof payload.message === "string" ? payload.message : "Generation failed.",
+        );
+      } else if (raw.event === "done" && typeof payload.status === "string") {
+        handlers.onDone?.(payload.status);
+      }
+    }
+  }
+}
+
 export interface ModelSelection {
   mode: "manual" | "auto";
   providerSlug?: string;

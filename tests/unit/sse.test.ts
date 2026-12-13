@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { parseModelSelection, parseSseChunk, remapTempMessageIds } from "@/lib/chat/sse";
+import {
+  consumeChatSseStream,
+  parseModelSelection,
+  parseSseChunk,
+  remapTempMessageIds,
+} from "@/lib/chat/sse";
 
 describe("parseSseChunk", () => {
   it("parses complete events and keeps partial rest", () => {
@@ -67,6 +72,72 @@ describe("remapTempMessageIds (issue #17)", () => {
         realAssistantId: null,
       }),
     ).toEqual(messages);
+  });
+});
+
+describe("consumeChatSseStream (issue #19)", () => {
+  function sseResponse(chunks: string[]): Response {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+    return new Response(body, {
+      status: 200,
+      headers: { "content-type": "text/event-stream" },
+    });
+  }
+
+  it("dispatches created/delta/truncated/done in order across split chunks", async () => {
+    const seen: string[] = [];
+    await consumeChatSseStream(
+      sseResponse([
+        'event: message.created\ndata: {"userMessageId":"u1","assistantMessageId":"a1"}\n\n',
+        'event: delta\ndata: {"text":"hel"}\n\nevent: del',
+        'ta\ndata: {"text":"lo"}\n\n',
+        'event: context.truncated\ndata: {"droppedMessageCount":3}\n\n',
+        'event: done\ndata: {"status":"completed"}\n\n',
+      ]),
+      {
+        onMessageCreated: (u, a) => seen.push(`created:${u}:${a}`),
+        onDelta: (text) => seen.push(`delta:${text}`),
+        onContextTruncated: (n) => seen.push(`truncated:${n}`),
+        onDone: (status) => seen.push(`done:${status}`),
+        onError: (message) => seen.push(`error:${message}`),
+      },
+    );
+
+    expect(seen).toEqual([
+      "created:u1:a1",
+      "delta:hel",
+      "delta:lo",
+      "truncated:3",
+      "done:completed",
+    ]);
+  });
+
+  it("dispatches error events and tolerates malformed payloads", async () => {
+    const seen: string[] = [];
+    await consumeChatSseStream(
+      sseResponse([
+        "event: delta\ndata: not-json\n\n",
+        'event: error\ndata: {"message":"boom"}\n\n',
+      ]),
+      {
+        onDelta: (text) => seen.push(`delta:${text}`),
+        onError: (message) => seen.push(`error:${message}`),
+      },
+    );
+
+    expect(seen).toEqual(["error:boom"]);
+  });
+
+  it("throws when the response has no body", async () => {
+    await expect(consumeChatSseStream(new Response(null, { status: 204 }), {})).rejects.toThrow(
+      /stream unavailable/,
+    );
   });
 });
 
