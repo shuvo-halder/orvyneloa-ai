@@ -24,6 +24,7 @@ import { getOwnedConversation } from "@/lib/db/repositories/conversations";
 import {
   createAssistantMessage,
   createUserMessage,
+  finalizeAssistantMessage,
   findAssistantReplyForUserMessage,
   findUserMessageByIdempotencyKey,
   getActiveBranchMessages,
@@ -621,17 +622,24 @@ export async function executeChatTurn(
   const finalStatus = outcome.status;
   const estimatedOutputTokens = estimateTokens(outcome.content);
 
-  await transitionAssistantMessage(
-    db,
-    input.userId,
-    assistant.id,
-    finalStatus,
-    outcome.content,
-  ).catch(async () => {
-    // Fallback path may have replaced the assistant row; finalize by id anyway.
-    await updateAssistantContent(db, input.userId, assistant.id, outcome.content).catch(
-      () => undefined,
-    );
+  // Finalize through the token-aware primitive: persists content,
+  // reported/estimated token fields and error info on the message row
+  // AND advances the conversation's active leaf to this reply, so the
+  // next turn's context includes it (issue #6).
+  await finalizeAssistantMessage(db, input.userId, assistant.id, {
+    status: finalStatus,
+    content: outcome.content,
+    inputTokensReported: outcome.usage.inputTokensReported,
+    outputTokensReported: outcome.usage.outputTokensReported,
+    inputTokensEstimated: outcome.usage.inputTokensReported === null ? estimatedInputTokens : null,
+    outputTokensEstimated:
+      outcome.usage.outputTokensReported === null ? estimatedOutputTokens : null,
+    errorCategory: outcome.error?.code ?? null,
+    errorMessage: outcome.error?.message ?? null,
+  }).catch((error: unknown) => {
+    // e.g. the stale reconciler already terminated this row. Never
+    // resurrect it or pretend completed in DB; log only the error name.
+    console.error("Assistant finalize failed", error instanceof Error ? error.name : "unknown");
   });
 
   await insertUsageLog(db, {

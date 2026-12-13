@@ -1,7 +1,18 @@
+import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { checkDatabaseConnection } from "@/lib/db/client";
+import { checkDatabaseConnection, type Db } from "@/lib/db/client";
+import * as appSchema from "@/lib/db/schema";
+import * as authSchema from "@/lib/db/auth-schema";
+import { createConversation, getOwnedConversation } from "@/lib/db/repositories/conversations";
+import {
+  createAssistantMessage,
+  createUserMessage,
+  finalizeAssistantMessage,
+  getActiveBranchMessages,
+  transitionAssistantMessage,
+} from "@/lib/db/repositories/messages";
 
 /**
  * Database integration smoke test (MN-P02-008).
@@ -37,6 +48,51 @@ describeDatabase("database integration (requires TEST_DATABASE_URL)", () => {
       expect(rows[0]?.count).toBe(1);
     } finally {
       await pool.query("delete from rate_limits where key = $1", [key]).catch(() => undefined);
+      await pool.end().catch(() => undefined);
+    }
+  });
+
+  it("finalizing an assistant reply advances the active leaf (issue #6 regression)", async () => {
+    const pool = new Pool({ connectionString });
+    const db = drizzle(pool, { schema: { ...appSchema, ...authSchema } }) as unknown as Db;
+    const userId = crypto.randomUUID();
+    const now = new Date();
+
+    try {
+      await pool.query(
+        'insert into "user" (id, name, email, email_verified, created_at, updated_at) values ($1, $2, $3, true, $4, $4)',
+        [userId, "Leaf Test", `${userId}@example.test`, now],
+      );
+
+      const conversation = await createConversation(db, userId, { title: "leaf test" });
+      const userMessage = await createUserMessage(db, userId, {
+        conversationId: conversation.id,
+        content: "question",
+      });
+      const assistant = await createAssistantMessage(db, userId, {
+        conversationId: conversation.id,
+        parentMessageId: userMessage.id,
+        providerSlug: "mock",
+        modelKey: "mock-fast",
+      });
+      await transitionAssistantMessage(db, userId, assistant.id, "streaming");
+
+      const finalized = await finalizeAssistantMessage(db, userId, assistant.id, {
+        status: "completed",
+        content: "answer",
+        inputTokensReported: 5,
+        outputTokensReported: 7,
+      });
+      expect(finalized.status).toBe("completed");
+      expect(finalized.inputTokensReported).toBe(5);
+
+      const reloaded = await getOwnedConversation(db, userId, conversation.id);
+      expect(reloaded?.activeLeafMessageId).toBe(assistant.id);
+
+      const branch = await getActiveBranchMessages(db, userId, conversation.id);
+      expect(branch.map((m) => m.id)).toEqual([userMessage.id, assistant.id]);
+    } finally {
+      await pool.query('delete from "user" where id = $1', [userId]).catch(() => undefined);
       await pool.end().catch(() => undefined);
     }
   });
