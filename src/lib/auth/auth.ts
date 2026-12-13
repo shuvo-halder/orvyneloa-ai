@@ -6,6 +6,7 @@ import * as authSchema from "@/lib/db/auth-schema";
 import * as appSchema from "@/lib/db/schema";
 import { getDb } from "@/lib/db/client";
 import { loginRateLimitHook } from "@/lib/security/login-rate-limit";
+import { parseTrustedProxyIps } from "@/lib/validation/env";
 
 /**
  * Better Auth server configuration (MN-P02-001).
@@ -56,6 +57,11 @@ export const auth = betterAuth({
   advanced: {
     database: {
       generateId: "uuid",
+    },
+    ipAddress: {
+      // Only honor forwarded IPs from configured trusted proxies
+      // (issue #12). Empty = direct exposure, headers ignored.
+      trustedProxies: parseTrustedProxyIps(process.env.TRUSTED_PROXY_IPS),
     },
   },
   hooks: {

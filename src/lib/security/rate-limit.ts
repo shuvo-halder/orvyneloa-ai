@@ -49,6 +49,23 @@ export const LOGIN_RATE_LIMIT: RateLimitPolicy = {
   windowSeconds: 300,
 };
 
+/**
+ * Issue #12 fix: the primary login bucket is keyed by the normalized
+ * email alone (IP-independent), so rotating spoofed forwarded headers
+ * cannot reset it. A generous per-IP bucket sits behind it.
+ */
+export const LOGIN_EMAIL_RATE_LIMIT: RateLimitPolicy = {
+  bucket: "login-email",
+  limit: 10,
+  windowSeconds: 300,
+};
+
+export const LOGIN_IP_RATE_LIMIT: RateLimitPolicy = {
+  bucket: "login-ip",
+  limit: 60,
+  windowSeconds: 300,
+};
+
 export const CHAT_RATE_LIMIT: RateLimitPolicy = {
   bucket: "chat",
   limit: 20,

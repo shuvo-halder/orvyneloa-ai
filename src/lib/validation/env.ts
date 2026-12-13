@@ -61,6 +61,12 @@ const serverEnvSchema = z
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 
     TRUSTED_ORIGINS: z.string().default(""),
+    /**
+     * Comma-separated CIDR list of trusted reverse proxies. Only when
+     * set are forwarded client-IP headers honored (issue #12); empty
+     * means direct exposure — forwarded headers are ignored.
+     */
+    TRUSTED_PROXY_IPS: z.string().default(""),
 
     POSTGRES_USER: z.string().optional(),
     POSTGRES_PASSWORD: z.string().optional(),
@@ -199,6 +205,15 @@ const serverEnvSchema = z
       }
     }
   });
+
+/** Parse the TRUSTED_PROXY_IPS env value into a CIDR/address list. */
+export function parseTrustedProxyIps(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
 
