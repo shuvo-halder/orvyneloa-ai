@@ -4,6 +4,7 @@ import {
   type ProviderAdapter,
   type ProviderChatRequest,
   type ProviderEvent,
+  type ProviderFinishReason,
   type ProviderUsage,
 } from "@/lib/ai/providers/types";
 
@@ -15,7 +16,9 @@ import {
  * timeout, forwards partial content via `onPartial` (the orchestrator
  * decides persistence cadence), and reduces the stream to a terminal
  * outcome. A stream that emitted deltas can end `interrupted` or
- * `cancelled` — never `completed` without a finish event.
+ * `cancelled` — never `completed` without a `stop` finish event
+ * (issue #20: `length`/`content_filter`/`error` finishes are mapped
+ * by `finishOutcomeForReason`, never silently completed).
  */
 
 export type StreamOutcomeStatus = "completed" | "cancelled" | "interrupted" | "failed";
@@ -50,6 +53,54 @@ class IdleTimeoutError extends Error {
   constructor() {
     super("Provider idle timeout");
     this.name = "IdleTimeoutError";
+  }
+}
+
+/**
+ * Map a provider finish reason to a terminal outcome (issue #20).
+ * Only a natural `stop` is `completed`. A `length` finish means the
+ * reply was cut off at the output token limit: with content already
+ * emitted it is `interrupted` (partial reply kept, truncation error
+ * surfaced, usage not logged as success); with nothing emitted it is
+ * `failed`. `content_filter` and `error` finishes mirror the error
+ * event rule (interrupted after deltas, failed before any).
+ */
+export function finishOutcomeForReason(
+  reason: ProviderFinishReason,
+  emittedDelta: boolean,
+): Pick<StreamOutcome, "status" | "error"> {
+  switch (reason) {
+    case "stop":
+      return { status: "completed", error: null };
+    case "length":
+      return {
+        status: emittedDelta ? "interrupted" : "failed",
+        error: providerError(
+          "output_truncated",
+          "The response was truncated at the output token limit.",
+          { retryable: true },
+        ),
+      };
+    case "content_filter":
+      return {
+        status: emittedDelta ? "interrupted" : "failed",
+        error: providerError(
+          "content_policy",
+          "The provider blocked part of this response under its content policy.",
+        ),
+      };
+    case "cancelled":
+      return {
+        status: "cancelled",
+        error: providerError("cancelled", "Request cancelled."),
+      };
+    case "error":
+      return {
+        status: emittedDelta ? "interrupted" : "failed",
+        error: providerError("provider_unavailable", "The provider reported an error.", {
+          retryable: true,
+        }),
+      };
   }
 }
 
@@ -122,15 +173,17 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
           usage = event.usage;
           await onUsage?.(usage);
           break;
-        case "finish":
+        case "finish": {
+          const mapped = finishOutcomeForReason(event.reason, emittedDelta);
           return {
-            status: "completed",
+            status: mapped.status,
             content,
             usage,
             finishReason: event.reason,
-            error: null,
+            error: mapped.error,
             emittedDelta,
           };
+        }
         case "error": {
           const cancelled = event.error.code === "cancelled" || controller.signal.aborted;
           return {

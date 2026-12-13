@@ -25,6 +25,7 @@ export type ProviderErrorCode =
   | "provider_unavailable"
   | "network_error"
   | "cancelled"
+  | "output_truncated"
   | "unknown";
 
 export interface NormalizedProviderError {
