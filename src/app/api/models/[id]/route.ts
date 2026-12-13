@@ -87,7 +87,17 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     };
 
     const wantsFree = merged.freeEligible || merged.pricingStatus === "verified_free";
-    if (wantsFree) {
+    // Issue #9: source/date are required only when pricing fields are
+    // being changed — a pure enable/disable toggle must not be blocked
+    // by a registry model that has no recorded source URL.
+    const pricingTouched =
+      input.pricingStatus !== undefined ||
+      input.freeEligible !== undefined ||
+      input.inputPricePerMillion !== undefined ||
+      input.outputPricePerMillion !== undefined ||
+      input.pricingSourceUrl !== undefined ||
+      input.pricingVerifiedAt !== undefined;
+    if (wantsFree && pricingTouched) {
       if (!merged.pricingSourceUrl) {
         return errorResponse(
           "VALIDATION_ERROR",
