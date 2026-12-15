@@ -41,6 +41,29 @@ describe("decideAutomaticRetry (MN-P05-007)", () => {
     ).toBe(false);
   });
 
+  it("denies automatic retry when the error is explicitly non-retryable (issue #28)", () => {
+    // e.g. content_policy: falling back to another provider would
+    // circumvent the policy refusal, so the retryable flag governs.
+    expect(
+      decideAutomaticRetry({
+        status: "failed",
+        emittedDelta: false,
+        errorCode: "content_policy",
+        retryable: false,
+        automaticAttempts: 0,
+      }),
+    ).toBe(false);
+    expect(
+      decideAutomaticRetry({
+        status: "failed",
+        emittedDelta: false,
+        errorCode: "timeout",
+        retryable: true,
+        automaticAttempts: 0,
+      }),
+    ).toBe(true);
+  });
+
   it("caps automatic attempts at one", () => {
     expect(
       decideAutomaticRetry({

@@ -24,6 +24,7 @@ import {
   modelDefinitionFromDbRow,
 } from "@/lib/ai/router/registry";
 import { consumeProviderStream, type StreamOutcome } from "./runner";
+import { decideAutomaticRetry } from "./retry-policy";
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
 import { getOwnedConversation } from "@/lib/db/repositories/conversations";
@@ -800,18 +801,22 @@ export async function executeChatTurn(
     const firstAttemptStartedAt = Date.now();
     outcome = await runAttempt(activeTarget, assistant);
 
-    // Bounded pre-stream fallback only (MN-P04-007): no delta emitted,
-    // retryable failure, user-enabled fallback, different provider,
-    // consented + eligible. Never used to bypass quotas: rate-limit /
-    // quota error codes are excluded.
-    const firstErrorCode = outcome.error?.code;
+    // Bounded pre-stream fallback only (MN-P04-007; issue #28: the
+    // shared retry policy decides, including the retryable flag so
+    // non-retryable failures like content_policy never fall back):
+    // no delta emitted, retryable failure, user-enabled fallback,
+    // different provider, consented + eligible. Never used to
+    // bypass quotas: rate-limit / quota error codes are excluded
+    // by the policy.
     const fallbackAllowed =
       fallbackEnabled &&
-      outcome.status === "failed" &&
-      !outcome.emittedDelta &&
-      outcome.error?.retryable &&
-      firstErrorCode !== "rate_limited" &&
-      firstErrorCode !== "quota_exhausted";
+      decideAutomaticRetry({
+        status: outcome.status,
+        emittedDelta: outcome.emittedDelta,
+        errorCode: outcome.error?.code ?? null,
+        retryable: outcome.error?.retryable ?? false,
+        automaticAttempts: 0,
+      });
 
     if (fallbackAllowed) {
       await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(

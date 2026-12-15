@@ -7,6 +7,7 @@ import {
   createUserMessage,
   findAssistantReplyForUserMessage,
   findUserMessageByIdempotencyKey,
+  getActiveBranchMessages,
   getOwnedMessageById,
   isUniqueViolationError,
   reconcileStaleStreamingMessages,
@@ -40,6 +41,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const target = await getOwnedMessageById(getDb(), user.id, id);
     if (!target || target.role !== "user") {
       return errorResponse("NOT_FOUND", "Resource not found.", 404);
+    }
+
+    // Issue #28 + API contract: edit only targets on the ACTIVE
+    // branch. Editing a message from an abandoned branch would
+    // silently create a branch off a path the user is not viewing.
+    const activeBranch = await getActiveBranchMessages(getDb(), user.id, target.conversationId);
+    if (!activeBranch.some((m) => m.id === target.id)) {
+      return errorResponse(
+        "MESSAGE_NOT_IN_ACTIVE_BRANCH",
+        "Only messages on the active branch can be edited.",
+        409,
+      );
     }
 
     const input = editSchema.parse(await readJsonBody(request, 64_768));

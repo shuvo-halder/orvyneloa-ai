@@ -5,6 +5,7 @@ import { handleApiError } from "@/lib/api/http";
 import { getDb } from "@/lib/db/client";
 import {
   getOwnedMessageById,
+  isTerminalMessageStatus,
   reconcileStaleStreamingMessages,
 } from "@/lib/db/repositories/messages";
 import {
@@ -20,10 +21,14 @@ const regenerateSchema = z.object({
 });
 
 /**
- * POST /api/messages/[id]/regenerate (MN-P05-005).
+ * POST /api/messages/[id]/regenerate (MN-P05-005; hardened in issue #28).
  * Creates a sibling assistant reply under the same user message;
- * the original response is preserved untouched. Idempotent via the
- * regenerate key stored on the new assistant row.
+ * the original response is preserved untouched. Non-terminal
+ * (pending/streaming) targets are rejected with 409. The stream
+ * re-targets the ORIGINAL assistant's provider/model (re-checked
+ * for eligibility by the orchestrator) instead of silently falling
+ * back to the conversation-selected or mock-default model.
+ * Idempotent via the regenerate key stored on the new assistant row.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -36,6 +41,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const target = await getOwnedMessageById(getDb(), user.id, id);
     if (!target || target.role !== "assistant" || !target.parentMessageId) {
       return errorResponse("NOT_FOUND", "Resource not found.", 404);
+    }
+    // Issue #28: never regenerate a still-generating reply — that
+    // would duplicate concurrent streams for the same turn.
+    if (!isTerminalMessageStatus(target.status)) {
+      return errorResponse(
+        "MESSAGE_NOT_TERMINAL",
+        "Cannot regenerate a response that is still generating.",
+        409,
+      );
     }
 
     const parentUser = await getOwnedMessageById(getDb(), user.id, target.parentMessageId);
@@ -56,6 +70,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         conversationId: target.conversationId,
         content: parentUser.content,
         mode: "manual",
+        // Issue #28: regenerate with the original assistant's model
+        // (orchestrator re-checks eligibility before streaming).
+        providerSlug: target.providerSlug,
+        modelKey: target.modelKey,
         idempotencyKey: `regen:${input.clientRequestId}`,
         assistantIdempotencyKey: `regen:${input.clientRequestId}`,
         requestId: crypto.randomUUID(),

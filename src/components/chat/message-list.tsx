@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, Check, ChevronLeft, ChevronRight, Copy, Pencil, RefreshCw } from "lucide-react";
 
 import type { SiblingPosition } from "@/lib/chat/branching";
+import { canManualRetry } from "@/lib/ai/streaming/retry-policy";
 import type { MockMessage } from "@/lib/chat/mock-store";
 import { cn } from "@/lib/utils";
 
@@ -242,16 +243,14 @@ export function MessageList({
                           disabled={streaming}
                           onClick={() => onRegenerate(message)}
                           aria-label={
-                            message.status === "failed" || message.status === "interrupted"
+                            canManualRetry(message.status)
                               ? "Retry response"
                               : "Regenerate response"
                           }
                           className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-40"
                         >
                           <RefreshCw aria-hidden className="size-3.5" />
-                          {message.status === "failed" || message.status === "interrupted"
-                            ? "Retry"
-                            : "Regenerate"}
+                          {canManualRetry(message.status) ? "Retry" : "Regenerate"}
                         </button>
                       ) : null}
                       {message.role === "assistant" && message.content ? (

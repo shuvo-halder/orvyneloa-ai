@@ -16,6 +16,13 @@ export interface RetryDecisionInput {
   status: MessageStatus;
   emittedDelta: boolean;
   errorCode?: ProviderErrorCode | string | null;
+  /**
+   * Whether the normalized error is marked retryable. When explicitly
+   * false, automatic retry is denied regardless of code (issue #28:
+   * e.g. content_policy must never fall back to another provider).
+   * Omitted = code-based decision only (backwards compatible).
+   */
+  retryable?: boolean;
   automaticAttempts: number;
 }
 
@@ -23,6 +30,7 @@ export function decideAutomaticRetry(input: RetryDecisionInput): boolean {
   if (input.automaticAttempts >= 1) return false;
   if (input.status !== "failed") return false;
   if (input.emittedDelta) return false;
+  if (input.retryable === false) return false;
   if (input.errorCode === "rate_limited" || input.errorCode === "quota_exhausted") return false;
   if (input.errorCode === "cancelled" || input.errorCode === "authentication_failed") return false;
   return true;
