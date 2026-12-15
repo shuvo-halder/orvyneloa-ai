@@ -18,18 +18,39 @@ import { useTheme } from "@/lib/theme/theme-provider";
  *   source text is escaped by Shiki) with a copy button.
  */
 
-function safeUrl(url: string | undefined): string {
+const SAME_ORIGIN_BASE = "http://localhost";
+
+/**
+ * Allowlist-transform a URL from model output (issue #24).
+ *
+ * Relative inputs are resolved against a dummy same-origin base and
+ * kept only when the resolution stays on that origin. This rejects
+ * protocol-relative tricks (`//evil.example`, `/\evil.example`,
+ * `\\evil.example`) that browsers would otherwise resolve
+ * cross-origin if returned unchanged. Absolute URLs are kept only
+ * for http/https/mailto/tel.
+ */
+export function safeUrl(url: string | undefined): string {
   if (!url) return "";
   const trimmed = url.trim();
-  if (
+  if (!trimmed) return "";
+
+  const isRelative =
     trimmed.startsWith("/") ||
+    trimmed.startsWith("\\") ||
     trimmed.startsWith("#") ||
     trimmed.startsWith("./") ||
     trimmed.startsWith("../") ||
-    trimmed.startsWith("?")
-  ) {
-    return trimmed;
+    trimmed.startsWith("?");
+  if (isRelative) {
+    try {
+      const resolved = new URL(trimmed, SAME_ORIGIN_BASE);
+      return resolved.origin === SAME_ORIGIN_BASE ? trimmed : "";
+    } catch {
+      return "";
+    }
   }
+
   try {
     const parsed = new URL(trimmed);
     if (["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol)) {
@@ -39,6 +60,16 @@ function safeUrl(url: string | undefined): string {
     return "";
   }
   return "";
+}
+
+/** True for absolute http(s) URLs, however cased or backslashed (issue #24). */
+function isExternalHttpUrl(url: string): boolean {
+  try {
+    const protocol = new URL(url).protocol;
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function languageFromClassName(className?: string): string {
@@ -140,7 +171,7 @@ export const MarkdownMessage = memo(function MarkdownMessage({ content }: { cont
           a: ({ href, children }) => {
             const safe = safeUrl(href);
             if (!safe) return <span>{children}</span>;
-            const external = /^https?:\/\//.test(safe);
+            const external = isExternalHttpUrl(safe);
             return (
               <a
                 href={safe}
