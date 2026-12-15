@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 
 import { errorResponse, handleApiError, requireApiUser } from "@/lib/api/http";
 import { user as authUser } from "@/lib/db/auth-schema";
@@ -47,11 +47,14 @@ export async function GET() {
       .where(eq(conversations.userId, userSession.id))
       .orderBy(desc(conversations.updatedAt));
 
+    // Issue #21: deterministic chronological order inside each
+    // conversation (createdAt, id tie-break) instead of DB-arbitrary.
     const messageRows = await db
       .select({ message: messages, conversationId: messages.conversationId })
       .from(messages)
       .innerJoin(conversations, eq(messages.conversationId, conversations.id))
-      .where(eq(conversations.userId, userSession.id));
+      .where(eq(conversations.userId, userSession.id))
+      .orderBy(asc(messages.createdAt), asc(messages.id));
 
     const messagesByConversation = new Map<string, ReturnType<typeof serializeMessage>[]>();
     for (const { message } of messageRows) {
@@ -77,12 +80,13 @@ export async function GET() {
       .innerJoin(aiProviders, eq(providerConsents.providerId, aiProviders.id))
       .where(eq(providerConsents.userId, userSession.id));
 
+    // Issue #21: export ALL usage rows (previously silently capped
+    // at the latest 500), newest first with an id tie-break.
     const usageRows = await db
       .select()
       .from(usageLogs)
       .where(eq(usageLogs.userId, userSession.id))
-      .orderBy(desc(usageLogs.createdAt))
-      .limit(500);
+      .orderBy(desc(usageLogs.createdAt), desc(usageLogs.id));
 
     const payload = {
       format: "orvyneloa.data-export",

@@ -42,7 +42,7 @@ import {
   updateAssistantContent,
   type MessageRow,
 } from "@/lib/db/repositories/messages";
-import { insertUsageLog } from "@/lib/db/repositories/usage";
+import { recordUsageLog } from "@/lib/db/repositories/usage";
 import { getLatestSummary } from "@/lib/db/repositories/summaries";
 import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
 import { parseServerEnv } from "@/lib/validation/env";
@@ -613,7 +613,7 @@ export async function executeChatTurn(
     });
 
   if (!target) {
-    await insertUsageLog(db, {
+    await recordUsageLog(db, {
       userId: input.userId,
       conversationId: input.conversationId,
       messageId: userMessage.id,
@@ -623,7 +623,7 @@ export async function executeChatTurn(
       status: "failed",
       errorCategory: "no_eligible_model",
       latencyMs: Date.now() - startedAt,
-    }).catch(() => undefined);
+    });
     await emit({
       type: "error",
       assistantMessageId: null,
@@ -637,6 +637,21 @@ export async function executeChatTurn(
 
   const eligibility = eligibilityOf(target);
   if (!eligibility.eligible) {
+    // Issue #21: log the ineligible-target path too (previously no
+    // usage evidence was written for a selected-but-ineligible model).
+    await recordUsageLog(db, {
+      userId: input.userId,
+      conversationId: input.conversationId,
+      messageId: userMessage.id,
+      requestId: input.requestId,
+      providerId: target.providerDbId,
+      modelId: target.modelDbId,
+      providerSlug: target.definition.providerSlug,
+      modelKey: target.definition.modelKey,
+      status: "failed",
+      errorCategory: "model_not_eligible",
+      latencyMs: Date.now() - startedAt,
+    });
     await emit({
       type: "error",
       assistantMessageId: null,
@@ -766,6 +781,7 @@ export async function executeChatTurn(
       return result;
     };
 
+    const firstAttemptStartedAt = Date.now();
     outcome = await runAttempt(activeTarget, assistant);
 
     // Bounded pre-stream fallback only (MN-P04-007): no delta emitted,
@@ -793,6 +809,29 @@ export async function executeChatTurn(
         activeTarget.definition.providerSlug,
       );
       if (fallbackTarget) {
+        // Issue #21: log the failed first attempt before it is
+        // superseded (previously only the final attempt was logged).
+        // If no fallback target exists, the final log below covers
+        // this attempt as the outcome.
+        await recordUsageLog(db, {
+          userId: input.userId,
+          conversationId: input.conversationId,
+          messageId: assistant.id,
+          requestId: input.requestId,
+          providerId: activeTarget.providerDbId,
+          modelId: activeTarget.modelDbId,
+          providerSlug: activeTarget.definition.providerSlug,
+          modelKey: activeTarget.definition.modelKey,
+          status: outcome.status === "completed" ? "success" : outcome.status,
+          errorCategory: outcome.error?.code ?? null,
+          inputTokensReported: outcome.usage.inputTokensReported,
+          outputTokensReported: outcome.usage.outputTokensReported,
+          inputTokensEstimated:
+            outcome.usage.inputTokensReported === null ? estimatedInputTokens : null,
+          outputTokensEstimated:
+            outcome.usage.outputTokensReported === null ? estimateTokens(outcome.content) : null,
+          latencyMs: Date.now() - firstAttemptStartedAt,
+        });
         activeTarget = fallbackTarget;
         assistant = await createAssistantMessage(db, input.userId, {
           conversationId: input.conversationId,
@@ -823,6 +862,20 @@ export async function executeChatTurn(
       await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
         () => undefined,
       );
+      // Issue #21: context-too-large wrote no usage evidence before.
+      await recordUsageLog(db, {
+        userId: input.userId,
+        conversationId: input.conversationId,
+        messageId: assistant.id,
+        requestId: input.requestId,
+        providerId: activeTarget.providerDbId,
+        modelId: activeTarget.modelDbId,
+        providerSlug: activeTarget.definition.providerSlug,
+        modelKey: activeTarget.definition.modelKey,
+        status: "failed",
+        errorCategory: "context_too_large",
+        latencyMs: Date.now() - startedAt,
+      });
       await emit({
         type: "error",
         assistantMessageId: assistant.id,
@@ -837,6 +890,19 @@ export async function executeChatTurn(
       await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
         () => undefined,
       );
+      await recordUsageLog(db, {
+        userId: input.userId,
+        conversationId: input.conversationId,
+        messageId: assistant.id,
+        requestId: input.requestId,
+        providerId: activeTarget.providerDbId,
+        modelId: activeTarget.modelDbId,
+        providerSlug: activeTarget.definition.providerSlug,
+        modelKey: activeTarget.definition.modelKey,
+        status: "failed",
+        errorCategory: error.code,
+        latencyMs: Date.now() - startedAt,
+      });
       await emit({
         type: "error",
         assistantMessageId: assistant.id,
@@ -887,7 +953,7 @@ export async function executeChatTurn(
     throw error;
   });
 
-  await insertUsageLog(db, {
+  await recordUsageLog(db, {
     userId: input.userId,
     conversationId: input.conversationId,
     messageId: assistant.id,
@@ -904,7 +970,7 @@ export async function executeChatTurn(
     outputTokensEstimated:
       outcome.usage.outputTokensReported === null ? estimatedOutputTokens : null,
     latencyMs: Date.now() - startedAt,
-  }).catch(() => undefined);
+  });
 
   if (
     outcome.usage.inputTokensReported !== null ||

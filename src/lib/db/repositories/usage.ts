@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte } from "drizzle-orm";
+import { and, eq, gte, lte, sql } from "drizzle-orm";
 
 import type { Db } from "@/lib/db/client";
 import { usageLogs } from "@/lib/db/schema";
@@ -52,6 +52,22 @@ export async function insertUsageLog(db: Db, input: InsertUsageLogInput): Promis
   });
 }
 
+/**
+ * Insert a usage-log row, surfacing failures server-side instead of
+ * swallowing them (issue #21). Evidence loss must be visible in the
+ * server log (error name only, never payloads) even though it must
+ * not fail the user-facing request. Returns true when recorded.
+ */
+export async function recordUsageLog(db: Db, input: InsertUsageLogInput): Promise<boolean> {
+  try {
+    await insertUsageLog(db, input);
+    return true;
+  } catch (error) {
+    console.error("Usage log insert failed", error instanceof Error ? error.name : "unknown");
+    return false;
+  }
+}
+
 export interface UsageSummary {
   providerSlug: string | null;
   modelKey: string | null;
@@ -81,34 +97,35 @@ export async function summarizeUsage(
   if (filter.providerSlug) conditions.push(eq(usageLogs.providerSlug, filter.providerSlug));
   if (filter.status) conditions.push(eq(usageLogs.status, filter.status));
 
+  // Aggregate in SQL over ALL matching rows (issue #21): the previous
+  // "latest 500 rows then sum in memory" silently produced wrong
+  // totals beyond 500 requests. Sums/counts are cast to float8 so the
+  // driver returns JS numbers (bigint sums would arrive as strings);
+  // integer precision is exact well beyond any single-user volume.
   const rows = await db
-    .select()
+    .select({
+      providerSlug: usageLogs.providerSlug,
+      modelKey: usageLogs.modelKey,
+      requestCount: sql<number>`count(*)::float8`,
+      inputTokensReported: sql<number>`coalesce(sum(${usageLogs.inputTokensReported}), 0)::float8`,
+      outputTokensReported: sql<number>`coalesce(sum(${usageLogs.outputTokensReported}), 0)::float8`,
+      inputTokensEstimated: sql<number>`coalesce(sum(${usageLogs.inputTokensEstimated}), 0)::float8`,
+      outputTokensEstimated: sql<number>`coalesce(sum(${usageLogs.outputTokensEstimated}), 0)::float8`,
+      failedCount: sql<number>`count(*) filter (where ${usageLogs.status} = 'failed')::float8`,
+    })
     .from(usageLogs)
     .where(and(...conditions))
-    .orderBy(desc(usageLogs.createdAt))
-    .limit(500);
+    .groupBy(usageLogs.providerSlug, usageLogs.modelKey)
+    .orderBy(sql`max(${usageLogs.createdAt}) desc`);
 
-  const byKey = new Map<string, UsageSummary>();
-  for (const row of rows) {
-    const key = `${row.providerSlug ?? "?"}|${row.modelKey ?? "?"}`;
-    const summary = byKey.get(key) ?? {
-      providerSlug: row.providerSlug,
-      modelKey: row.modelKey,
-      requestCount: 0,
-      inputTokensReported: 0,
-      outputTokensReported: 0,
-      inputTokensEstimated: 0,
-      outputTokensEstimated: 0,
-      failedCount: 0,
-    };
-    summary.requestCount += 1;
-    summary.inputTokensReported += row.inputTokensReported ?? 0;
-    summary.outputTokensReported += row.outputTokensReported ?? 0;
-    summary.inputTokensEstimated += row.inputTokensEstimated ?? 0;
-    summary.outputTokensEstimated += row.outputTokensEstimated ?? 0;
-    if (row.status === "failed") summary.failedCount += 1;
-    byKey.set(key, summary);
-  }
-
-  return [...byKey.values()];
+  return rows.map((row) => ({
+    providerSlug: row.providerSlug,
+    modelKey: row.modelKey,
+    requestCount: Number(row.requestCount),
+    inputTokensReported: Number(row.inputTokensReported),
+    outputTokensReported: Number(row.outputTokensReported),
+    inputTokensEstimated: Number(row.inputTokensEstimated),
+    outputTokensEstimated: Number(row.outputTokensEstimated),
+    failedCount: Number(row.failedCount),
+  }));
 }

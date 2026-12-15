@@ -6,6 +6,7 @@ import { checkDatabaseConnection, type Db } from "@/lib/db/client";
 import * as appSchema from "@/lib/db/schema";
 import * as authSchema from "@/lib/db/auth-schema";
 import { cleanupExpiredRateLimits } from "@/lib/security/rate-limit";
+import { summarizeUsage } from "@/lib/db/repositories/usage";
 import { createConversation, getOwnedConversation } from "@/lib/db/repositories/conversations";
 import {
   createAssistantMessage,
@@ -86,6 +87,49 @@ describeDatabase("database integration (requires TEST_DATABASE_URL)", () => {
       await pool
         .query("delete from rate_limits where key in ($1, $2)", [expiredKey, freshKey])
         .catch(() => undefined);
+      await pool.end().catch(() => undefined);
+    }
+  });
+
+  it("summarizeUsage aggregates ALL rows in SQL, not just the latest 500 (issue #21)", async () => {
+    const pool = new Pool({ connectionString });
+    const db = drizzle(pool, { schema: { ...appSchema, ...authSchema } }) as unknown as Db;
+    const userId = crypto.randomUUID();
+    const now = new Date();
+
+    try {
+      await pool.query(
+        'insert into "user" (id, name, email, email_verified, created_at, updated_at) values ($1, $2, $3, true, $4, $4)',
+        [userId, "Usage Test", `${userId}@example.test`, now],
+      );
+
+      await pool.query(
+        `insert into usage_logs (user_id, request_id, provider_slug, model_key, status,
+           input_tokens_reported, output_tokens_reported,
+           input_tokens_estimated, output_tokens_estimated)
+         select $1, gen_random_uuid(), 'mock', 'mock-fast', 'success', 1, 2, 3, 4
+         from generate_series(1, 501)`,
+        [userId],
+      );
+      await pool.query(
+        `insert into usage_logs (user_id, request_id, provider_slug, model_key, status,
+           input_tokens_reported, output_tokens_reported)
+         values ($1, gen_random_uuid(), 'mock', 'mock-fast', 'failed', 10, 0)`,
+        [userId],
+      );
+
+      const summary = await summarizeUsage(db, userId);
+      const row = summary.find((s) => s.providerSlug === "mock" && s.modelKey === "mock-fast");
+      expect(row).toBeTruthy();
+      // 501 success + 1 failed = 502 — beyond the old silent 500 cap.
+      expect(row?.requestCount).toBe(502);
+      expect(row?.inputTokensReported).toBe(501 + 10);
+      expect(row?.outputTokensReported).toBe(501 * 2);
+      expect(row?.inputTokensEstimated).toBe(501 * 3);
+      expect(row?.outputTokensEstimated).toBe(501 * 4);
+      expect(row?.failedCount).toBe(1);
+    } finally {
+      await pool.query('delete from "user" where id = $1', [userId]).catch(() => undefined);
       await pool.end().catch(() => undefined);
     }
   });
