@@ -8,6 +8,7 @@ import {
   deleteMockConversation,
   deriveTitleFromMessage,
   parseMockState,
+  reconcileMockStreamingMessages,
   renameMockConversation,
   setMockConversationArchived,
   setMockConversationPinned,
@@ -170,5 +171,38 @@ describe("mock store pure operations", () => {
     expect(restored?.messages[0]?.content).toBe("Persist me across reloads");
     expect(restored?.messages[1]?.content).toBe("Mock reply that must persist");
     expect(restored?.messages[1]?.parentId).toBe(restored?.messages[0]?.id);
+  });
+
+  it("reconciles persisted streaming messages to interrupted (issue #29)", () => {
+    const seed = createSeedState(NOW);
+    const { state: created, conversation } = createMockConversation(seed, {}, NOW);
+    const { state: withUser } = appendMockMessage(created, conversation.id, {
+      parentId: null,
+      role: "user",
+      content: "question",
+      status: "completed",
+      providerSlug: null,
+      modelKey: null,
+    });
+    const { state: withStuck } = appendMockMessage(withUser, conversation.id, {
+      parentId:
+        withUser.conversations.find((c) => c.id === conversation.id)?.messages[0]?.id ?? null,
+      role: "assistant",
+      content: "partial",
+      status: "streaming",
+      providerSlug: "mock",
+      modelKey: "mock-fast",
+    });
+
+    const reconciled = reconcileMockStreamingMessages(withStuck, conversation.id);
+    const messages = reconciled.conversations.find((c) => c.id === conversation.id)?.messages ?? [];
+
+    expect(messages.map((m) => m.status)).toEqual(["completed", "interrupted"]);
+    expect(messages[1]?.content).toBe("partial"); // partial content preserved
+    // Other conversations are untouched, and a second pass is a no-op.
+    expect(reconciled.conversations.find((c) => c.id !== conversation.id)).toEqual(
+      withStuck.conversations.find((c) => c.id !== conversation.id),
+    );
+    expect(reconcileMockStreamingMessages(reconciled, conversation.id)).toEqual(reconciled);
   });
 });

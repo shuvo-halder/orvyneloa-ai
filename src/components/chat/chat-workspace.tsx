@@ -9,6 +9,7 @@ import { MessageList } from "@/components/chat/message-list";
 import { getActivePath, getActivePathTipId, getSiblingPosition } from "@/lib/chat/branching";
 import {
   appendMockMessage,
+  reconcileMockStreamingMessages,
   setMockActiveLeaf,
   updateMockMessage,
   type MockMessage,
@@ -31,9 +32,15 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
   const conversation = state.conversations.find((c) => c.id === conversationId);
 
   const [streamingId, setStreamingId] = useState<string | null>(null);
+  const streamingIdRef = useRef<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const chunksRef = useRef<string[]>([]);
   const indexRef = useRef(0);
+
+  function setActiveStreamingId(id: string | null) {
+    streamingIdRef.current = id;
+    setStreamingId(id);
+  }
 
   const stopTimer = useCallback(
     (finalStatus: MockMessage["status"]) => {
@@ -45,11 +52,21 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
         update((current) =>
           updateMockMessage(current, conversationId, streamingId, { status: finalStatus }),
         );
-        setStreamingId(null);
+        setActiveStreamingId(null);
       }
     },
     [conversationId, streamingId, update],
   );
+
+  // Issue #29: reconcile any `streaming` status persisted by a
+  // previous mount/session to `interrupted` exactly once on mount —
+  // the interval feeding it is gone, so it can never complete.
+  const reconciledRef = useRef(false);
+  useEffect(() => {
+    if (!ready || reconciledRef.current) return;
+    reconciledRef.current = true;
+    update((current) => reconcileMockStreamingMessages(current, conversationId));
+  }, [ready, conversationId, update]);
 
   useEffect(() => {
     return () => {
@@ -57,15 +74,24 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
         window.clearInterval(timerRef.current);
         timerRef.current = null;
       }
+      // Issue #29: unmounting mid-stream marks the bubble cancelled
+      // in persistent storage instead of leaving it `streaming`.
+      const interruptedId = streamingIdRef.current;
+      if (interruptedId) {
+        streamingIdRef.current = null;
+        update((current) =>
+          updateMockMessage(current, conversationId, interruptedId, { status: "cancelled" }),
+        );
+      }
     };
-  }, []);
+  }, [conversationId, update]);
 
   const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
 
   function startMockStream(assistantMessageId: string, prompt: string) {
     chunksRef.current = chunkText(mockReplyFor(prompt), 6);
     indexRef.current = 0;
-    setStreamingId(assistantMessageId);
+    setActiveStreamingId(assistantMessageId);
 
     timerRef.current = window.setInterval(() => {
       const chunks = chunksRef.current;
@@ -80,7 +106,7 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
             status: "completed",
           }),
         );
-        setStreamingId(null);
+        setActiveStreamingId(null);
         return;
       }
 
@@ -336,36 +362,43 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   const [streaming, setStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const response = await fetch(
-        `/api/conversations/${encodeURIComponent(conversationId)}/messages?branch=all`,
-      );
-      if (!response.ok) throw new Error("load failed");
-      const data = (await response.json()) as {
-        items: ApiMessage[];
-        activeLeafMessageId?: string | null;
-      };
-      setError(null);
-      setActiveLeafId(data.activeLeafMessageId ?? undefined);
-      setMessages(
-        data.items.map((m) => ({
-          id: m.id,
-          parentId: m.parentMessageId,
-          role: m.role,
-          content: m.content,
-          status: m.status,
-          providerSlug: m.providerSlug,
-          modelKey: m.modelKey,
-          createdAt: Date.parse(m.createdAt) || Date.now(),
-        })),
-      );
-    } catch {
-      setError("Could not load this conversation. The database may be unavailable.");
-    } finally {
-      setLoading(false);
-    }
-  }, [conversationId]);
+  const load = useCallback(
+    async (options?: { reconcileStreaming?: boolean }) => {
+      try {
+        const response = await fetch(
+          `/api/conversations/${encodeURIComponent(conversationId)}/messages?branch=all`,
+        );
+        if (!response.ok) throw new Error("load failed");
+        const data = (await response.json()) as {
+          items: ApiMessage[];
+          activeLeafMessageId?: string | null;
+        };
+        setError(null);
+        setActiveLeafId(data.activeLeafMessageId ?? undefined);
+        setMessages(
+          data.items.map((m) => ({
+            id: m.id,
+            parentId: m.parentMessageId,
+            role: m.role,
+            content: m.content,
+            // Issue #29: after an abnormal stream termination the DB
+            // may still say `streaming` (server died mid-turn); show
+            // it as interrupted locally instead of generating forever.
+            status:
+              options?.reconcileStreaming && m.status === "streaming" ? "interrupted" : m.status,
+            providerSlug: m.providerSlug,
+            modelKey: m.modelKey,
+            createdAt: Date.parse(m.createdAt) || Date.now(),
+          })),
+        );
+      } catch {
+        setError("Could not load this conversation. The database may be unavailable.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [conversationId],
+  );
 
   useEffect(() => {
     // Mount-time fetch of persisted messages (external system sync);
@@ -476,6 +509,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
 
       // Shared abortable reader (issue #19): same incremental-render
       // path as edit/regenerate below.
+      let doneReceived = false;
       await consumeChatSseStream(response, {
         onMessageCreated: (realUserId, realAssistantId) => {
           // Remap BOTH temp ids (issue #17): the user temp id (so
@@ -505,6 +539,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         onContextTruncated: (dropped) => setContextNotice(formatContextNotice(dropped)),
         onError: (message) => setError(message),
         onDone: (status) => {
+          doneReceived = true;
           if (
             status === "completed" ||
             status === "cancelled" ||
@@ -515,6 +550,14 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           }
         },
       });
+
+      // Issue #29: a cleanly closed stream with NO done event is
+      // abnormal — reload authoritative state (reconciling any
+      // still-`streaming` row to interrupted locally) instead of
+      // leaving the bubble in "Generating…" forever.
+      if (!doneReceived) {
+        await load({ reconcileStreaming: true });
+      }
     } catch {
       if (controller.signal.aborted) {
         patchAssistant({ status: "cancelled" });
@@ -600,6 +643,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         throw new Error("stream failed");
       }
 
+      let doneReceived = false;
       await consumeChatSseStream(response, {
         onMessageCreated: (realUserId, realAssistantId) => {
           setMessages((current) =>
@@ -623,6 +667,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         onContextTruncated: (dropped) => setContextNotice(formatContextNotice(dropped)),
         onError: (message) => setError(message),
         onDone: (status) => {
+          doneReceived = true;
           if (
             status === "completed" ||
             status === "cancelled" ||
@@ -633,6 +678,13 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           }
         },
       });
+      // Issue #29: stream closed without `done` = abnormal end.
+      // Patch locally now; callers reload with reconcileStreaming so
+      // a still-`streaming` DB row cannot resurrect "Generating…".
+      if (!doneReceived) {
+        patchAssistant({ status: "interrupted" });
+        return "aborted";
+      }
       return "drained";
     } catch {
       if (controller.signal.aborted) {
@@ -706,7 +758,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
       return;
     }
     setEditingReal(null);
-    await load();
+    await load({ reconcileStreaming: outcome === "aborted" });
   }
 
   async function handleRegenerateReal(message: MockMessage) {
@@ -745,7 +797,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
       setActiveLeafId(previousLeafId);
       return;
     }
-    await load();
+    await load({ reconcileStreaming: outcome === "aborted" });
   }
 
   async function handleResetContext() {

@@ -254,6 +254,29 @@ export function appendMockMessage(
   return { state: next, message: full };
 }
 
+/**
+ * Mark any persisted `streaming` messages in one conversation as
+ * `interrupted` (issue #29). A streaming status found on mount can
+ * only be stale — the interval that fed it died with the previous
+ * mount/session — so it must never stay "Generating…" forever or
+ * become the next message's parent.
+ */
+export function reconcileMockStreamingMessages(
+  state: MockState,
+  conversationId: string,
+): MockState {
+  return mapConversation(state, conversationId, (conversation) => {
+    if (!conversation.messages.some((m) => m.status === "streaming")) return conversation;
+    return {
+      ...conversation,
+      messages: conversation.messages.map((m) =>
+        m.status === "streaming" ? { ...m, status: "interrupted" as const } : m,
+      ),
+      updatedAt: Date.now(),
+    };
+  });
+}
+
 export function updateMockMessage(
   state: MockState,
   conversationId: string,
