@@ -1,6 +1,12 @@
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
 import {
+  chatRateLimitPolicy,
+  consumeRateLimit,
+  createDrizzleRateLimitStore,
+} from "@/lib/security/rate-limit";
+import { parseServerEnv } from "@/lib/validation/env";
+import {
   OrchestratorError,
   executeChatTurn,
   type ChatStreamEvent,
@@ -12,6 +18,13 @@ import {
  * reused by edit/regenerate in MN-P05-005). Ownership preflight
  * failures surface as JSON errors before the stream starts; once
  * streaming begins, terminal state travels as SSE events.
+ *
+ * Issue #37: the chat rate-limit bucket (RATE_LIMIT_CHAT_*, default
+ * 20/min) is consumed HERE so chat, edit, and regenerate all share
+ * the same generation budget instead of edit/regenerate slipping
+ * under the generic API bucket at 6x the intended rate. Routes may
+ * additionally apply the generic API bucket to their pre-stream
+ * work. A limited request gets a JSON 429 (never an SSE stream).
  */
 export async function chatSseResponse(options: {
   db: Db;
@@ -22,6 +35,28 @@ export async function chatSseResponse(options: {
   preflight: () => Promise<void>;
 }): Promise<Response> {
   const { db, userId, input, signal, onAbortReady, preflight } = options;
+
+  const serverEnv = parseServerEnv(process.env);
+  const rate = await consumeRateLimit(
+    createDrizzleRateLimitStore(db),
+    chatRateLimitPolicy({
+      maxRequests: serverEnv.RATE_LIMIT_CHAT_MAX_REQUESTS,
+      windowSeconds: serverEnv.RATE_LIMIT_CHAT_WINDOW_SECONDS,
+    }),
+    userId,
+  );
+  if (!rate.allowed) {
+    return Response.json(
+      {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many chat requests. Please slow down.",
+          requestId: crypto.randomUUID(),
+        },
+      },
+      { status: 429, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   await preflight();
 
@@ -85,7 +120,6 @@ export async function chatSseResponse(options: {
           // Already closed by client disconnect.
         }
         signal.removeEventListener("abort", onClientAbort);
-        void userId;
       }
     },
     cancel() {

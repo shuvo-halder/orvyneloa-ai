@@ -11,14 +11,8 @@ import {
   readJsonBody,
   requireApiUser,
 } from "@/lib/api/http";
-import {
-  chatRateLimitPolicy,
-  consumeRateLimit,
-  createDrizzleRateLimitStore,
-} from "@/lib/security/rate-limit";
 import { chatSseResponse } from "@/lib/ai/streaming/sse-response";
 import { IDEMPOTENCY_KEY_MAX, IDEMPOTENCY_KEY_MIN, chatRequestSchema } from "@/lib/validation/chat";
-import { parseServerEnv } from "@/lib/validation/env";
 
 /**
  * POST /api/chat — SSE streaming chat turn (MN-P04-006/007).
@@ -48,20 +42,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Issue #22: honor RATE_LIMIT_CHAT_* env tuning.
-    const serverEnv = parseServerEnv(process.env);
-    const rate = await consumeRateLimit(
-      createDrizzleRateLimitStore(getDb()),
-      chatRateLimitPolicy({
-        maxRequests: serverEnv.RATE_LIMIT_CHAT_MAX_REQUESTS,
-        windowSeconds: serverEnv.RATE_LIMIT_CHAT_WINDOW_SECONDS,
-      }),
-      user.id,
-    );
-    if (!rate.allowed) {
-      return errorResponse("RATE_LIMITED", "Too many chat requests. Please slow down.", 429);
-    }
-
+    // Note: the chat rate-limit bucket is consumed inside
+    // chatSseResponse (issue #37) so chat/edit/regenerate share it;
+    // requests rejected by the validation/ownership checks above
+    // and below therefore do not consume generation budget.
     const input = chatRequestSchema.parse(await readJsonBody(request, 64_768));
 
     // Ownership preflight so failures return JSON before SSE headers.

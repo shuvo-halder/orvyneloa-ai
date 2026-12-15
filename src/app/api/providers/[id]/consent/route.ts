@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { getProviderBySlug } from "@/lib/ai/router/registry";
 import {
   assertRequestOrigin,
+  enforceApiRateLimit,
   errorResponse,
   handleApiError,
   jsonResponse,
@@ -51,6 +52,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const user = await requireApiUser();
     if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
     assertRequestOrigin(request);
+    // Issue #37: consent mutations are rate-limited like other APIs.
+    await enforceApiRateLimit(user.id);
 
     const { id: slug } = await params;
     const providerId = await ensureProviderRow(slug);
@@ -77,6 +80,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const user = await requireApiUser();
     if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
     assertRequestOrigin(request);
+    await enforceApiRateLimit(user.id);
 
     const { id: slug } = await params;
     const db = getDb();
