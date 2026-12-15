@@ -43,6 +43,7 @@ import {
   type MessageRow,
 } from "@/lib/db/repositories/messages";
 import { recordUsageLog } from "@/lib/db/repositories/usage";
+import { toEffectiveSettings } from "@/lib/db/repositories/settings";
 import { getLatestSummary } from "@/lib/db/repositories/summaries";
 import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
 import { parseServerEnv } from "@/lib/validation/env";
@@ -263,8 +264,9 @@ async function resolveTarget(
   const dbProviders = await loadDbProviders(db);
   const byUuid = new Map(dbModels.map((r) => [r.model.id, r] as const));
   const providerFor = (slug: string) => effectiveProvider(slug, dbProviders);
-  const freeOnly = routingSettings?.freeOnly ?? true;
-  const pricingMaxAgeDays = parseServerEnv(process.env).PRICING_MAX_AGE_DAYS;
+  const serverEnv = parseServerEnv(process.env);
+  const freeOnly = routingSettings?.freeOnly ?? serverEnv.FREE_ONLY_DEFAULT;
+  const pricingMaxAgeDays = serverEnv.PRICING_MAX_AGE_DAYS;
 
   if (input.mode === "manual") {
     // Explicit modelId (DB uuid) wins; then providerSlug+modelKey; then
@@ -398,7 +400,8 @@ async function findFallbackTarget(
 ): Promise<ResolvedTarget | null> {
   const candidates = await listCandidates(db);
   const dbProviders = await loadDbProviders(db);
-  const pricingMaxAgeDays = parseServerEnv(process.env).PRICING_MAX_AGE_DAYS;
+  const serverEnv = parseServerEnv(process.env);
+  const pricingMaxAgeDays = serverEnv.PRICING_MAX_AGE_DAYS;
 
   for (const candidate of candidates) {
     if (candidate.definition.providerSlug === excludeProviderSlug) continue;
@@ -406,7 +409,7 @@ async function findFallbackTarget(
     if (!provider) continue;
     const consented = await hasConsent(db, userId, candidate.definition.providerSlug);
     const eligibility = evaluateEligibility(candidate.definition, provider, {
-      freeOnly: settings?.freeOnly ?? true,
+      freeOnly: settings?.freeOnly ?? serverEnv.FREE_ONLY_DEFAULT,
       consented,
       requiredCapabilities: ["streaming", "text"],
       pricingMaxAgeDays,
@@ -435,6 +438,8 @@ function createAdapterFor(target: ResolvedTarget): ProviderAdapter {
       baseURL: env.OPENAI_COMPATIBLE_BASE_URL ?? "",
       apiKey: env.OPENAI_COMPATIBLE_API_KEY ?? "",
       allowedHosts: env.OPENAI_COMPATIBLE_ALLOWED_HOSTS.split(",").map((h) => h.trim()),
+      // Issue #22: honor PROVIDER_REQUEST_TIMEOUT_MS (was parsed but unused).
+      requestTimeoutMs: env.PROVIDER_REQUEST_TIMEOUT_MS,
     });
   }
   throw new OrchestratorError("PROVIDER_DISABLED", "Unknown provider.", 422);
@@ -461,9 +466,14 @@ export async function executeChatTurn(
     throw new ResourceNotFoundError();
   }
 
-  const settings = await loadSettings(db, input.userId);
-  const freeOnly = settings?.freeOnly ?? true;
-  const fallbackEnabled = settings?.fallbackEnabled ?? false;
+  // Issue #22: effective settings apply env defaults
+  // (FREE_ONLY_DEFAULT / PROVIDER_FALLBACK_DEFAULT) when the user has
+  // never saved a settings row; auto/manual/fallback modes all read
+  // the same effective values.
+  const serverEnv = parseServerEnv(process.env);
+  const settings = toEffectiveSettings(await loadSettings(db, input.userId));
+  const freeOnly = settings.freeOnly;
+  const fallbackEnabled = settings.fallbackEnabled;
 
   const emitExistingTurn = async (
     existingUser: MessageRow,
@@ -609,7 +619,7 @@ export async function executeChatTurn(
       freeOnly,
       consented: t.consented,
       requiredCapabilities: ["streaming", "text"],
-      pricingMaxAgeDays: parseServerEnv(process.env).PRICING_MAX_AGE_DAYS,
+      pricingMaxAgeDays: serverEnv.PRICING_MAX_AGE_DAYS,
     });
 
   if (!target) {
@@ -729,8 +739,10 @@ export async function executeChatTurn(
       const limits = resolveContextLimits({
         modelContextWindow: attemptTarget.definition.contextWindow,
         modelMaxOutputTokens: attemptTarget.definition.maxOutputTokens,
-        userContextLimit: settings?.contextTokenLimit ?? null,
-        userMaxOutputTokens: settings?.maxOutputTokens ?? null,
+        // Issue #22: env defaults apply when settings leave these unset.
+        userContextLimit: settings?.contextTokenLimit ?? serverEnv.DEFAULT_CONTEXT_TOKEN_LIMIT,
+        userMaxOutputTokens: settings?.maxOutputTokens ?? serverEnv.DEFAULT_MAX_OUTPUT_TOKENS,
+        safetyMarginTokens: serverEnv.CONTEXT_SAFETY_TOKENS,
       });
       const built = buildContext({
         systemPrompt: conversation.systemPrompt ?? settings?.systemPrompt ?? null,
@@ -761,7 +773,7 @@ export async function executeChatTurn(
           maxOutputTokens: limits.maxOutputTokens,
         },
         signal,
-        idleTimeoutMs: parseServerEnv(process.env).PROVIDER_IDLE_TIMEOUT_MS,
+        idleTimeoutMs: serverEnv.PROVIDER_IDLE_TIMEOUT_MS,
         onPartial: async (contentSoFar) => {
           const delta = contentSoFar.slice(yieldedLength);
           yieldedLength = contentSoFar.length;
@@ -769,7 +781,11 @@ export async function executeChatTurn(
             await emit({ type: "delta", assistantMessageId: attemptAssistant.id, text: delta });
           }
           const now = Date.now();
-          if (contentSoFar.length - lastPersistedLength >= 400 || now - lastPersistAt >= 1000) {
+          // Issue #22: STREAM_PERSIST_INTERVAL_MS (was hard-coded 1000).
+          if (
+            contentSoFar.length - lastPersistedLength >= 400 ||
+            now - lastPersistAt >= serverEnv.STREAM_PERSIST_INTERVAL_MS
+          ) {
             lastPersistedLength = contentSoFar.length;
             lastPersistAt = now;
             await updateAssistantContent(db, input.userId, attemptAssistant.id, contentSoFar).catch(

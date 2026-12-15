@@ -2,12 +2,11 @@ import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
 
 import { getDb } from "@/lib/db/client";
 import {
-  LOGIN_EMAIL_RATE_LIMIT,
-  LOGIN_IP_RATE_LIMIT,
   consumeRateLimit,
   createDrizzleRateLimitStore,
+  loginRateLimitPolicies,
 } from "@/lib/security/rate-limit";
-import { parseTrustedProxyIps } from "@/lib/validation/env";
+import { parseServerEnv, parseTrustedProxyIps } from "@/lib/validation/env";
 
 /**
  * Login attempt limiter wired into Better Auth's before-hook for
@@ -81,10 +80,18 @@ export const loginRateLimitHook = createAuthMiddleware(async (ctx) => {
 
   const store = createDrizzleRateLimitStore(getDb());
 
+  // Issue #22: honor RATE_LIMIT_LOGIN_* env tuning (previously the
+  // hard-coded constants silently ignored operator configuration).
+  const serverEnv = parseServerEnv(process.env);
+  const loginPolicies = loginRateLimitPolicies({
+    maxAttempts: serverEnv.RATE_LIMIT_LOGIN_MAX_ATTEMPTS,
+    windowSeconds: serverEnv.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+  });
+
   if (identifiers.emailIdentifier) {
     const emailResult = await consumeRateLimit(
       store,
-      LOGIN_EMAIL_RATE_LIMIT,
+      loginPolicies.email,
       identifiers.emailIdentifier,
     );
     if (!emailResult.allowed) {
@@ -94,7 +101,7 @@ export const loginRateLimitHook = createAuthMiddleware(async (ctx) => {
     }
   }
 
-  const ipResult = await consumeRateLimit(store, LOGIN_IP_RATE_LIMIT, identifiers.ipIdentifier);
+  const ipResult = await consumeRateLimit(store, loginPolicies.ip, identifiers.ipIdentifier);
   if (!ipResult.allowed) {
     throw new APIError("TOO_MANY_REQUESTS", {
       message: "Too many sign-in attempts. Please try again later.",

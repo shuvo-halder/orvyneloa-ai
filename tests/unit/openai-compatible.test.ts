@@ -50,6 +50,16 @@ describe("OpenAI-compatible config validation (MN-P04-003)", () => {
       createOpenAICompatibleAdapter({ ...CONFIG, baseURL: "http://api.example.test/v1" }),
     ).toThrow(/Invalid OpenAI-compatible configuration/);
   });
+
+  it("validates requestTimeoutMs when provided (issue #22)", () => {
+    expect(validateOpenAICompatibleConfig({ ...CONFIG, requestTimeoutMs: 45_000 })).toEqual([]);
+    expect(validateOpenAICompatibleConfig({ ...CONFIG, requestTimeoutMs: 0 })).toContain(
+      "requestTimeoutMs must be a positive number",
+    );
+    expect(validateOpenAICompatibleConfig({ ...CONFIG, requestTimeoutMs: -5 })).toContain(
+      "requestTimeoutMs must be a positive number",
+    );
+  });
 });
 
 describe("normalizeProviderSdkError", () => {

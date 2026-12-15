@@ -89,6 +89,37 @@ export const CHAT_RATE_LIMIT: RateLimitPolicy = {
   windowSeconds: 60,
 };
 
+/**
+ * Env-derived policies (issue #22): production callers pass the
+ * parsed RATE_LIMIT_* values so operator tuning actually applies.
+ * The constants above remain the documented defaults.
+ */
+export function chatRateLimitPolicy(limits: {
+  maxRequests: number;
+  windowSeconds: number;
+}): RateLimitPolicy {
+  return { bucket: "chat", limit: limits.maxRequests, windowSeconds: limits.windowSeconds };
+}
+
+/** Login buckets: per-email at the configured attempt budget; per-IP at 6x (issue #22). */
+export function loginRateLimitPolicies(limits: { maxAttempts: number; windowSeconds: number }): {
+  email: RateLimitPolicy;
+  ip: RateLimitPolicy;
+} {
+  return {
+    email: {
+      bucket: "login-email",
+      limit: limits.maxAttempts,
+      windowSeconds: limits.windowSeconds,
+    },
+    ip: {
+      bucket: "login-ip",
+      limit: limits.maxAttempts * 6,
+      windowSeconds: limits.windowSeconds,
+    },
+  };
+}
+
 export function hashRateLimitIdentifier(identifier: string): string {
   return createHash("sha256").update(identifier).digest("hex");
 }

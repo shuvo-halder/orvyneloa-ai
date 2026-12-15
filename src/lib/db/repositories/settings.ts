@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { userSettings } from "@/lib/db/schema";
 import type { SettingsPatch } from "@/lib/validation/settings";
+import { getServerEnv } from "@/lib/validation/env";
 
 /**
  * User settings repository (MN-P06-001). One row per user, created
@@ -36,7 +37,17 @@ export const DEFAULT_SETTINGS: EffectiveSettings = {
 };
 
 export function toEffectiveSettings(row: UserSettingsRow | null | undefined): EffectiveSettings {
-  if (!row) return { ...DEFAULT_SETTINGS };
+  if (!row) {
+    // Issue #22: operator env defaults apply when the user has never
+    // saved settings (previously FREE_ONLY_DEFAULT /
+    // PROVIDER_FALLBACK_DEFAULT were parsed but never applied).
+    const env = getServerEnv();
+    return {
+      ...DEFAULT_SETTINGS,
+      freeOnly: env.FREE_ONLY_DEFAULT,
+      fallbackEnabled: env.PROVIDER_FALLBACK_DEFAULT,
+    };
+  }
   return {
     defaultProviderId: row.defaultProviderId,
     defaultModelId: row.defaultModelId,
@@ -90,8 +101,8 @@ export async function upsertSettings(
   return toEffectiveSettings(row);
 }
 
-/** Clear all user-set values back to documented defaults (MN-P06-004). */
+/** Clear all user-set values back to (env-aware) documented defaults (MN-P06-004). */
 export async function resetSettings(db: Db, userId: string): Promise<EffectiveSettings> {
   await db.delete(userSettings).where(eq(userSettings.userId, userId));
-  return { ...DEFAULT_SETTINGS };
+  return toEffectiveSettings(null);
 }

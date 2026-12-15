@@ -88,13 +88,10 @@ const serverEnvSchema = z
     PROVIDER_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),
     PROVIDER_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
 
-    MOCK_PROVIDER_ENABLED: booleanFromString(true),
-
     OPENAI_COMPATIBLE_ENABLED: booleanFromString(false),
     OPENAI_COMPATIBLE_BASE_URL: optionalUrl,
     OPENAI_COMPATIBLE_API_KEY: z.string().optional(),
     OPENAI_COMPATIBLE_ALLOWED_HOSTS: z.string().default(""),
-    OPENAI_COMPATIBLE_DEFAULT_MODEL: z.string().optional(),
 
     DEFAULT_CONTEXT_TOKEN_LIMIT: z.coerce.number().int().positive().default(16000),
     DEFAULT_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(2048),
@@ -105,11 +102,6 @@ const serverEnvSchema = z
     RATE_LIMIT_LOGIN_MAX_ATTEMPTS: z.coerce.number().int().positive().default(10),
     RATE_LIMIT_CHAT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
     RATE_LIMIT_CHAT_MAX_REQUESTS: z.coerce.number().int().positive().default(20),
-
-    BACKUP_DIR: z.string().default("./backups"),
-    BACKUP_RETENTION_DAYS: z.coerce.number().int().positive().default(14),
-
-    ALLOW_EXTERNAL_PROVIDER_TESTS: booleanFromString(false),
   })
   .superRefine((env, ctx) => {
     const isProduction = env.NODE_ENV === "production";

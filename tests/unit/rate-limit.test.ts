@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   LOGIN_RATE_LIMIT,
+  chatRateLimitPolicy,
   consumeRateLimit,
+  loginRateLimitPolicies,
   maybeCleanupExpiredRateLimits,
   rateLimitKey,
   rateLimitWindow,
@@ -107,6 +109,18 @@ describe("consumeRateLimit", () => {
 
   it("LOGIN_RATE_LIMIT matches the documented defaults", () => {
     expect(LOGIN_RATE_LIMIT).toEqual({ bucket: "login", limit: 10, windowSeconds: 300 });
+  });
+
+  it("builds env-derived chat/login policies (issue #22)", () => {
+    expect(chatRateLimitPolicy({ maxRequests: 7, windowSeconds: 30 })).toEqual({
+      bucket: "chat",
+      limit: 7,
+      windowSeconds: 30,
+    });
+    expect(loginRateLimitPolicies({ maxAttempts: 5, windowSeconds: 120 })).toEqual({
+      email: { bucket: "login-email", limit: 5, windowSeconds: 120 },
+      ip: { bucket: "login-ip", limit: 30, windowSeconds: 120 },
+    });
   });
 });
 

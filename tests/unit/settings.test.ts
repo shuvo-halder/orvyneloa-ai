@@ -35,7 +35,12 @@ describe("updateSettingsSchema (MN-P06-001)", () => {
 
 describe("toEffectiveSettings defaults", () => {
   it("fails closed (freeOnly on, fallback/summarization off) with no row", () => {
-    expect(toEffectiveSettings(null)).toEqual(DEFAULT_SETTINGS);
+    // Issue #22: no-row defaults now come from FREE_ONLY_DEFAULT /
+    // PROVIDER_FALLBACK_DEFAULT env (both default fail-closed).
+    const effective = toEffectiveSettings(null);
+    expect(effective.freeOnly).toBe(true);
+    expect(effective.fallbackEnabled).toBe(false);
+    expect(effective.summarizationEnabled).toBe(false);
     expect(DEFAULT_SETTINGS.freeOnly).toBe(true);
     expect(DEFAULT_SETTINGS.fallbackEnabled).toBe(false);
     expect(DEFAULT_SETTINGS.summarizationEnabled).toBe(false);

@@ -17,10 +17,10 @@
 
 ## 2. Current Provider State
 
-| Provider | Adapter | Status | Verification date | Notes |
-|---|---|---|---|---|
-| Mock | Internal deterministic mock | Available in development/tests once Phase 04 implements it | 2026-12-09 (design only; not implemented) | No network. Deterministic output for tests. |
-| OpenAI-compatible external | `openai_compatible` | Disabled | Not verified | No base URL, API key, pricing, or model is configured. |
+| Provider                   | Adapter                     | Status                                                     | Verification date                         | Notes                                                  |
+| -------------------------- | --------------------------- | ---------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------ |
+| Mock                       | Internal deterministic mock | Available in development/tests once Phase 04 implements it | 2026-12-09 (design only; not implemented) | No network. Deterministic output for tests.            |
+| OpenAI-compatible external | `openai_compatible`         | Disabled                                                   | Not verified                              | No base URL, API key, pricing, or model is configured. |
 
 **Important:** The mock provider is not yet implemented. Its availability is a planned Phase 04 outcome. No runtime provider has been verified through an application test.
 
@@ -66,9 +66,8 @@ Credentials and endpoints are server-side environment variables for the MVP.
 
 ### Mock Provider
 
-```env
-MOCK_PROVIDER_ENABLED=true
-```
+The mock provider is always available locally (no enable flag); it
+makes no network calls.
 
 Behavior:
 
@@ -84,7 +83,6 @@ OPENAI_COMPATIBLE_ENABLED=false
 OPENAI_COMPATIBLE_BASE_URL=
 OPENAI_COMPATIBLE_API_KEY=
 OPENAI_COMPATIBLE_ALLOWED_HOSTS=
-OPENAI_COMPATIBLE_DEFAULT_MODEL=
 ```
 
 Rules:

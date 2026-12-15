@@ -25,6 +25,8 @@ export interface OpenAICompatibleConfig {
   baseURL: string;
   apiKey: string;
   allowedHosts: readonly string[];
+  /** Total request timeout in ms (issue #22: PROVIDER_REQUEST_TIMEOUT_MS). */
+  requestTimeoutMs?: number;
   /** Test seam: replaces global fetch inside the AI SDK provider. */
   fetchImpl?: typeof fetch;
 }
@@ -33,6 +35,7 @@ export function validateOpenAICompatibleConfig(config: {
   baseURL: string;
   apiKey: string;
   allowedHosts: readonly string[];
+  requestTimeoutMs?: number;
 }): string[] {
   const issues: string[] = [];
 
@@ -59,6 +62,13 @@ export function validateOpenAICompatibleConfig(config: {
   }
 
   if (!config.apiKey.trim()) issues.push("apiKey is required");
+
+  if (
+    config.requestTimeoutMs !== undefined &&
+    (!Number.isFinite(config.requestTimeoutMs) || config.requestTimeoutMs <= 0)
+  ) {
+    issues.push("requestTimeoutMs must be a positive number");
+  }
 
   return issues;
 }
@@ -212,6 +222,8 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
           messages: request.messages.map((m) => ({ role: m.role, content: m.content })),
           abortSignal: signal,
           maxRetries: 0,
+          // Issue #22: total request timeout from env (AI SDK `timeout`).
+          ...(config.requestTimeoutMs !== undefined ? { timeout: config.requestTimeoutMs } : {}),
           ...(request.maxOutputTokens !== undefined
             ? { maxOutputTokens: request.maxOutputTokens }
             : {}),

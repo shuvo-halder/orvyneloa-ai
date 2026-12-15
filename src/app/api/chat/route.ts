@@ -12,12 +12,13 @@ import {
   requireApiUser,
 } from "@/lib/api/http";
 import {
+  chatRateLimitPolicy,
   consumeRateLimit,
   createDrizzleRateLimitStore,
-  type RateLimitPolicy,
 } from "@/lib/security/rate-limit";
 import { chatSseResponse } from "@/lib/ai/streaming/sse-response";
 import { IDEMPOTENCY_KEY_MAX, IDEMPOTENCY_KEY_MIN, chatRequestSchema } from "@/lib/validation/chat";
+import { parseServerEnv } from "@/lib/validation/env";
 
 /**
  * POST /api/chat — SSE streaming chat turn (MN-P04-006/007).
@@ -27,8 +28,6 @@ import { IDEMPOTENCY_KEY_MAX, IDEMPOTENCY_KEY_MIN, chatRequestSchema } from "@/l
  * via SSE events; a connection close without a `done` event means the
  * response was interrupted, never completed.
  */
-
-const CHAT_RATE_LIMIT: RateLimitPolicy = { bucket: "chat", limit: 20, windowSeconds: 60 };
 
 export async function POST(request: Request) {
   try {
@@ -49,9 +48,14 @@ export async function POST(request: Request) {
       );
     }
 
+    // Issue #22: honor RATE_LIMIT_CHAT_* env tuning.
+    const serverEnv = parseServerEnv(process.env);
     const rate = await consumeRateLimit(
       createDrizzleRateLimitStore(getDb()),
-      CHAT_RATE_LIMIT,
+      chatRateLimitPolicy({
+        maxRequests: serverEnv.RATE_LIMIT_CHAT_MAX_REQUESTS,
+        windowSeconds: serverEnv.RATE_LIMIT_CHAT_WINDOW_SECONDS,
+      }),
       user.id,
     );
     if (!rate.allowed) {
