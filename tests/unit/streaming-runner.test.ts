@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildContext } from "@/lib/ai/context/context-builder";
 import { estimateTokens } from "@/lib/ai/context/token-estimator";
@@ -223,6 +223,96 @@ describe("consumeProviderStream", () => {
 
     expect(outcome.status).toBe("cancelled");
     expect(outcome.error?.code).toBe("cancelled");
+  });
+
+  it("calls iterator.return() when the stream finishes (issue #27)", async () => {
+    const returnSpy = vi.fn(async (): Promise<IteratorResult<ProviderEvent>> => ({
+      done: true,
+      value: undefined as never,
+    }));
+    let step = 0;
+    const tracked = {
+      slug: "tracked",
+      displayName: "Tracked",
+      streamChat() {
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: async (): Promise<IteratorResult<ProviderEvent>> => {
+              step += 1;
+              return step === 1
+                ? { done: false, value: { type: "delta", text: "hi" } as ProviderEvent }
+                : { done: false, value: { type: "finish", reason: "stop" } as ProviderEvent };
+            },
+            return: returnSpy,
+          }),
+        };
+      },
+    };
+
+    const outcome = await consumeProviderStream({
+      adapter: tracked,
+      request,
+      signal: new AbortController().signal,
+    });
+
+    expect(outcome.status).toBe("completed");
+    expect(returnSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls iterator.return() on idle timeout without hanging on a stuck iterator (issue #27)", async () => {
+    const returnSpy = vi.fn(() => new Promise<IteratorResult<ProviderEvent>>(() => undefined));
+    let step = 0;
+    const stuck = {
+      slug: "stuck",
+      displayName: "Stuck",
+      streamChat() {
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: async (): Promise<IteratorResult<ProviderEvent>> => {
+              step += 1;
+              if (step === 1) {
+                return { done: false, value: { type: "delta", text: "partial" } as ProviderEvent };
+              }
+              return new Promise<IteratorResult<ProviderEvent>>(() => undefined);
+            },
+            return: returnSpy,
+          }),
+        };
+      },
+    };
+
+    const outcome = await consumeProviderStream({
+      adapter: stuck,
+      request,
+      signal: new AbortController().signal,
+      idleTimeoutMs: 25,
+    });
+
+    expect(outcome.status).toBe("interrupted");
+    expect(outcome.error?.code).toBe("timeout");
+    expect(returnSpy).toHaveBeenCalled();
+  });
+
+  it("does not misattribute onPartial failures to the provider (issue #27)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const outcome = await consumeProviderStream({
+        adapter,
+        request,
+        signal: new AbortController().signal,
+        onPartial: () => {
+          throw new Error("persistence exploded with secret detail");
+        },
+      });
+
+      expect(outcome.status).toBe("interrupted");
+      expect(outcome.error?.code).toBe("unknown");
+      expect(outcome.error?.retryable).toBe(false);
+      expect(outcome.error?.message).not.toContain("persistence exploded");
+      expect(errorSpy).toHaveBeenCalledWith("Stream consumer callback failed", "Error");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("times out an idle stream as interrupted/failed, not completed", async () => {

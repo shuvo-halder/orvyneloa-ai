@@ -56,6 +56,25 @@ class IdleTimeoutError extends Error {
   }
 }
 
+/** Raised when a consumer callback (onPartial/onUsage) throws (issue #27). */
+class ConsumerCallbackError extends Error {
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    super("Stream consumer callback failed");
+    this.name = "ConsumerCallbackError";
+    this.cause = cause;
+  }
+}
+
+/**
+ * How long termination waits for an iterator's `return()` to settle
+ * (issue #27). Bounded so a provider generator stuck awaiting a
+ * hung fetch cannot keep the runner alive after timeout/abort —
+ * the controller abort still signals well-behaved adapters.
+ */
+const ITERATOR_RETURN_GRACE_MS = 250;
+
 /**
  * Map a provider finish reason to a terminal outcome (issue #20).
  * Only a natural `stop` is `completed`. A `length` finish means the
@@ -116,9 +135,10 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
   let content = "";
   let usage: ProviderUsage = { ...EMPTY_USAGE };
   let emittedDelta = false;
+  let iterator: AsyncIterator<ProviderEvent> | undefined;
 
   try {
-    const iterator = adapter.streamChat(request, controller.signal)[Symbol.asyncIterator]();
+    iterator = adapter.streamChat(request, controller.signal)[Symbol.asyncIterator]();
 
     for (;;) {
       if (controller.signal.aborted) {
@@ -167,11 +187,22 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
         case "delta":
           content += event.text;
           emittedDelta = true;
-          await onPartial?.(content);
+          try {
+            await onPartial?.(content);
+          } catch (cause) {
+            // Issue #27: consumer (persistence/SSE) failures are NOT
+            // provider failures — tag them so the outer catch does
+            // not normalize them as provider errors.
+            throw new ConsumerCallbackError(cause);
+          }
           break;
         case "usage":
           usage = event.usage;
-          await onUsage?.(usage);
+          try {
+            await onUsage?.(usage);
+          } catch (cause) {
+            throw new ConsumerCallbackError(cause);
+          }
           break;
         case "finish": {
           const mapped = finishOutcomeForReason(event.reason, emittedDelta);
@@ -219,6 +250,25 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
         emittedDelta,
       };
     }
+    if (error instanceof ConsumerCallbackError) {
+      // Issue #27: surface locally (error name only) and report an
+      // honest delivery failure — never a provider-normalized error.
+      controller.abort();
+      console.error(
+        "Stream consumer callback failed",
+        error.cause instanceof Error ? error.cause.name : "unknown",
+      );
+      return {
+        status: emittedDelta ? "interrupted" : "failed",
+        content,
+        usage,
+        finishReason: null,
+        error: providerError("unknown", "Failed to deliver the streamed response.", {
+          retryable: false,
+        }),
+        emittedDelta,
+      };
+    }
     return {
       status: emittedDelta ? "interrupted" : "failed",
       content,
@@ -229,5 +279,26 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
     };
   } finally {
     signal.removeEventListener("abort", onExternalAbort);
+    // Issue #27: always terminate the provider iterator (finish,
+    // error, timeout, abort, and callback-failure paths alike) so
+    // abandoned next() promises stop consuming the stream. Bounded
+    // by a grace race: a generator stuck on a hung provider call
+    // must not keep the runner alive — the abort above already
+    // signalled well-behaved adapters.
+    if (iterator?.return) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          iterator.return(),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, ITERATOR_RETURN_GRACE_MS);
+          }),
+        ]).catch(() => undefined);
+      } catch {
+        // Best-effort termination only.
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
   }
 }
