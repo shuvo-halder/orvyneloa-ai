@@ -58,6 +58,14 @@ services:
     depends_on:
       modelnest-db:
         condition: service_healthy
+    # Issue #35: app readiness via GET /api/health (busybox wget is
+    # present in node:24-alpine; non-2xx exits nonzero).
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
     networks:
       - modelnest-internal

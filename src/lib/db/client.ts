@@ -64,7 +64,8 @@ export function getDb(): Db {
 }
 
 /**
- * Lightweight readiness probe used by /api/health later.
+ * Lightweight readiness probe (used by integration tests; the
+ * /api/health route probes the shared pool with its own timeout).
  * Returns false instead of throwing when the database is unreachable.
  * Never logs the connection string.
  */
