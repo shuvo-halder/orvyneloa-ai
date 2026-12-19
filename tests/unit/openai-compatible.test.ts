@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   createOpenAICompatibleAdapter,
+  createSecureProviderFetch,
+  isNonPublicIp,
   normalizeProviderSdkError,
   validateOpenAICompatibleConfig,
 } from "@/lib/ai/providers/openai-compatible";
@@ -77,6 +79,158 @@ describe("normalizeProviderSdkError", () => {
     );
     expect(normalizeProviderSdkError({ status: 503, message: "down" }).code).toBe(
       "provider_unavailable",
+    );
+  });
+});
+
+describe("isNonPublicIp (issue #32)", () => {
+  it("flags private, loopback, link-local, and reserved IPv4 ranges", () => {
+    for (const ip of [
+      "10.0.0.5",
+      "172.16.0.1",
+      "172.31.255.254",
+      "192.168.1.1",
+      "127.0.0.1",
+      "0.0.0.0",
+      "169.254.169.254",
+      "100.64.0.1",
+      "198.18.0.1",
+      "192.0.2.1",
+      "224.0.0.1",
+      "240.0.0.1",
+      "255.255.255.255",
+    ]) {
+      expect(isNonPublicIp(ip), ip).toBe(true);
+    }
+  });
+
+  it("flags non-public IPv6 including IPv4-mapped forms", () => {
+    for (const ip of [
+      "::1",
+      "::",
+      "fd00::1",
+      "fe80::1",
+      "feb1::1",
+      "ff02::1",
+      "2001:db8::1",
+      "::ffff:10.0.0.1",
+      "::ffff:127.0.0.1",
+    ]) {
+      expect(isNonPublicIp(ip), ip).toBe(true);
+    }
+  });
+
+  it("allows ordinary public addresses", () => {
+    for (const ip of [
+      "93.184.216.34",
+      "8.8.8.8",
+      "172.32.0.1",
+      "11.0.0.1",
+      "2606:4700:4700::1111",
+      "2001:4860:4860::8888",
+      "::ffff:8.8.8.8",
+    ]) {
+      expect(isNonPublicIp(ip), ip).toBe(false);
+    }
+  });
+});
+
+describe("secure provider fetch (issue #32)", () => {
+  it("forces manual redirect handling and follows same-host redirects", async () => {
+    const seenRedirects: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seenRedirects.push(String(init?.redirect ?? ""));
+      const url = String(input);
+      if (url.includes("/old")) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://api.example.test/v1/chat/completions" },
+        });
+      }
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test"],
+      fetchImpl,
+    });
+    const response = await secureFetch("https://api.example.test/v1/old", { method: "POST" });
+
+    expect(response.status).toBe(200);
+    expect(seenRedirects).toEqual(["manual", "manual"]);
+  });
+
+  it("rejects redirects to non-allowlisted and private hosts before following", async () => {
+    const fetchImpl = (async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://169.254.169.254/latest/meta-data" },
+      })) as typeof fetch;
+
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test", "169.254.169.254"],
+      fetchImpl,
+    });
+
+    // Even allowlisted, the metadata IP literal is non-public.
+    await expect(secureFetch("https://api.example.test/v1/chat", {})).rejects.toThrow(
+      /non-public address/,
+    );
+  });
+
+  it("rejects cross-host redirects outside the allowlist", async () => {
+    const fetchImpl = (async () =>
+      new Response(null, {
+        status: 307,
+        headers: { location: "https://evil.example.test/steal" },
+      })) as typeof fetch;
+
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test"],
+      fetchImpl,
+    });
+
+    await expect(secureFetch("https://api.example.test/v1/chat", {})).rejects.toThrow(/allowlist/);
+  });
+
+  it("rejects direct requests to non-public IP literals and http URLs", async () => {
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test", "10.0.0.5"],
+      fetchImpl: (async () => new Response("never", { status: 200 })) as typeof fetch,
+    });
+
+    await expect(secureFetch("https://10.0.0.5/x", {})).rejects.toThrow(/non-public address/);
+    await expect(secureFetch("http://api.example.test/x", {})).rejects.toThrow(/https/);
+    await expect(secureFetch("https://other.example.test/x", {})).rejects.toThrow(/allowlist/);
+  });
+
+  it("rejects hostnames the resolver reports as non-public", async () => {
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test"],
+      fetchImpl: (async () => new Response("never", { status: 200 })) as typeof fetch,
+      resolvePublic: async () => false,
+    });
+
+    await expect(secureFetch("https://api.example.test/x", {})).rejects.toThrow(
+      /non-public address/,
+    );
+  });
+
+  it("caps redirect chains", async () => {
+    const fetchImpl = (async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://api.example.test/again" },
+      })) as typeof fetch;
+
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test"],
+      fetchImpl,
+      maxRedirects: 2,
+    });
+
+    await expect(secureFetch("https://api.example.test/start", {})).rejects.toThrow(
+      /Too many redirects/,
     );
   });
 });

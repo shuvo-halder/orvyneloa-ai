@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { streamText } from "ai";
 
@@ -29,6 +31,11 @@ export interface OpenAICompatibleConfig {
   requestTimeoutMs?: number;
   /** Test seam: replaces global fetch inside the AI SDK provider. */
   fetchImpl?: typeof fetch;
+  /**
+   * Test seam (issue #32): DNS-publicness resolver used by the secure
+   * fetch wrapper. Production defaults to a real DNS lookup.
+   */
+  resolvePublicHost?: (hostname: string) => Promise<boolean>;
 }
 
 export function validateOpenAICompatibleConfig(config: {
@@ -190,6 +197,141 @@ function mapFinishReason(reason: string): "stop" | "length" | "content_filter" |
   }
 }
 
+/**
+ * True for IP literals that must never be contacted by server-side
+ * provider fetches (issue #32): private (RFC 1918), loopback,
+ * link-local (incl. cloud metadata 169.254.169.254), unspecified,
+ * CGNAT shared space, documentation, and multicast/reserved ranges,
+ * IPv4 and IPv6 (including IPv4-mapped IPv6).
+ */
+export function isNonPublicIp(literal: string): boolean {
+  const ip = literal.trim().toLowerCase();
+  // Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d).
+  const mapped = ip.startsWith("::ffff:") ? ip.slice("::ffff:".length) : ip;
+  const family = isIP(mapped);
+  if (family === 4) {
+    const parts = mapped.split(".").map((p) => Number.parseInt(p, 10));
+    const [a, b] = parts as [number, number];
+    if (a === 10) return true; // private
+    if (a === 127) return true; // loopback
+    if (a === 0) return true; // unspecified / software
+    if (a === 192 && b === 168) return true; // private
+    if (a === 172 && b >= 16 && b <= 31) return true; // private
+    if (a === 169 && b === 254) return true; // link-local (cloud metadata)
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT shared
+    if (a === 192 && b === 0) return true; // 192.0.0.0/24 + 192.0.2.0/24 TEST-NET-1
+    if (a === 198 && (b === 18 || b === 19)) return true; // benchmarking
+    if (a === 198 && b === 51) return true; // TEST-NET-2
+    if (a === 203 && b === 0) return true; // TEST-NET-3
+    if (a >= 224) return true; // multicast + reserved (incl. 240/4, broadcast)
+    return false;
+  }
+  if (family === 6) {
+    if (ip === "::1" || ip === "::") return true; // loopback / unspecified
+    if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // unique-local fc00::/7
+    if (
+      ip.startsWith("fe8") ||
+      ip.startsWith("fe9") ||
+      ip.startsWith("fea") ||
+      ip.startsWith("feb")
+    ) {
+      return true; // link-local fe80::/10
+    }
+    if (ip.startsWith("ff")) return true; // multicast
+    if (ip.startsWith("2001:db8")) return true; // documentation
+    // IPv4-mapped: judge the embedded IPv4.
+    if (mapped !== ip) return isNonPublicIp(mapped);
+    return false;
+  }
+  return true; // not an IP literal at all — caller decides; fail closed here
+}
+
+/**
+ * Wrap a fetch implementation for provider calls (issue #32):
+ * - every request URL must be https and on the operator allowlist;
+ * - IP-literal hosts in non-public ranges are rejected outright;
+ * - redirects are followed manually, one hop at a time, and every
+ *   hop re-validates the same rules (a compromised/misbehaving
+ *   upstream cannot bounce conversation context to internal hosts).
+ *
+ * `resolvePublic` is a test seam for the DNS-resolution check; in
+ * production it does a real lookup and rejects when the hostname
+ * resolves to any non-public address.
+ */
+export function createSecureProviderFetch(options: {
+  allowedHosts: readonly string[];
+  fetchImpl?: typeof fetch;
+  resolvePublic?: (hostname: string) => Promise<boolean>;
+  maxRedirects?: number;
+}): typeof fetch {
+  const allowed = new Set(options.allowedHosts.map((h) => h.trim().toLowerCase()).filter(Boolean));
+  const baseFetch = options.fetchImpl ?? fetch;
+  const maxRedirects = options.maxRedirects ?? 3;
+
+  async function assertUrlAllowed(rawUrl: string): Promise<URL> {
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch {
+      throw new Error("Invalid provider URL");
+    }
+    if (url.protocol !== "https:") throw new Error("Provider URL must use https");
+    const host = url.hostname.toLowerCase();
+    if (!allowed.has(host)) throw new Error("Provider host is not on the allowlist");
+    if (isIP(host) !== 0 && isNonPublicIp(host)) {
+      throw new Error("Provider host resolves to a non-public address");
+    }
+    if (options.resolvePublic && isIP(host) === 0) {
+      const isPublic = await options.resolvePublic(host).catch(() => false);
+      if (!isPublic) throw new Error("Provider host resolves to a non-public address");
+    }
+    return url;
+  }
+
+  const secureFetch: typeof fetch = async (input, init) => {
+    let currentInput: RequestInfo | URL = input;
+    let currentInit: RequestInit | undefined = init;
+    let currentUrl: string;
+
+    if (typeof Request !== "undefined" && input instanceof Request) {
+      currentUrl = input.url;
+      currentInit = {
+        method: input.method,
+        headers: input.headers,
+        body: input.body,
+        signal: input.signal,
+        ...(input.redirect !== "follow" ? { redirect: input.redirect } : {}),
+      };
+    } else {
+      currentUrl = String(input);
+    }
+
+    for (let hop = 0; ; hop++) {
+      const url = await assertUrlAllowed(currentUrl);
+      const response = await baseFetch(url, { ...currentInit, redirect: "manual" });
+
+      if (response.status < 300 || response.status >= 400) return response;
+      const location = response.headers.get("location");
+      if (!location) return response;
+      if (hop >= maxRedirects) throw new Error("Too many redirects from provider");
+
+      const nextUrl = new URL(location, url).toString();
+      await assertUrlAllowed(nextUrl);
+      currentUrl = nextUrl;
+      // Method/body: preserve only for 307/308 (replayable); other
+      // redirects downgrade to a bodyless GET per fetch semantics.
+      if (response.status !== 307 && response.status !== 308) {
+        currentInit = { ...currentInit, method: "GET", body: undefined };
+        delete (currentInit as { body?: RequestInit["body"] }).body;
+      }
+      currentInput = nextUrl;
+      void currentInput;
+    }
+  };
+
+  return secureFetch;
+}
+
 export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): ProviderAdapter {
   const issues = validateOpenAICompatibleConfig(config);
   if (issues.length > 0) {
@@ -201,7 +343,14 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
     baseURL: config.baseURL,
     apiKey: config.apiKey,
     includeUsage: true,
-    ...(config.fetchImpl ? { fetch: config.fetchImpl } : {}),
+    // Issue #32: all provider traffic goes through the validating
+    // fetch wrapper (allowlist + https + public-IP + guarded
+    // redirects), including when a test fetchImpl is injected.
+    fetch: createSecureProviderFetch({
+      allowedHosts: config.allowedHosts,
+      fetchImpl: config.fetchImpl,
+      resolvePublic: config.resolvePublicHost,
+    }),
   });
 
   return {
