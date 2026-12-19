@@ -22,6 +22,10 @@ export interface EffectiveSettings {
   freeOnly: boolean;
   fallbackEnabled: boolean;
   summarizationEnabled: boolean;
+  /** Issue #39: when fallback consent was given (null = never consented). */
+  fallbackConsentedAt: string | null;
+  /** Issue #39: audit timestamp of the free-only-disable confirmation. */
+  freeOnlyDisabledConfirmedAt: string | null;
 }
 
 export const DEFAULT_SETTINGS: EffectiveSettings = {
@@ -34,6 +38,8 @@ export const DEFAULT_SETTINGS: EffectiveSettings = {
   freeOnly: true,
   fallbackEnabled: false,
   summarizationEnabled: false,
+  fallbackConsentedAt: null,
+  freeOnlyDisabledConfirmedAt: null,
 };
 
 export function toEffectiveSettings(row: UserSettingsRow | null | undefined): EffectiveSettings {
@@ -58,6 +64,8 @@ export function toEffectiveSettings(row: UserSettingsRow | null | undefined): Ef
     freeOnly: row.freeOnly,
     fallbackEnabled: row.fallbackEnabled,
     summarizationEnabled: row.summarizationEnabled,
+    fallbackConsentedAt: row.fallbackConsentedAt?.toISOString() ?? null,
+    freeOnlyDisabledConfirmedAt: row.freeOnlyDisabledConfirmedAt?.toISOString() ?? null,
   };
 }
 

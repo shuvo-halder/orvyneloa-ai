@@ -15,9 +15,16 @@ export const updateSettingsSchema = z
     summarizationEnabled: z.boolean().optional(),
     /**
      * Explicit confirmation required to disable free-only mode.
-     * Disabling without it is rejected (fail-closed default).
+     * Disabling without it is rejected; with it, the confirmation
+     * time is persisted as an audit timestamp (issue #39).
      */
     confirmFreeOnlyDisable: z.boolean().optional(),
+    /**
+     * Explicit consent required to enable provider fallback
+     * (docs/API.md §9; issue #39). The consent time is stored in
+     * `fallback_consented_at`; enabling without it is rejected.
+     */
+    confirmFallbackConsent: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {
@@ -25,16 +32,24 @@ export const updateSettingsSchema = z
   });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
-export type SettingsPatch = Omit<UpdateSettingsInput, "confirmFreeOnlyDisable">;
+export type SettingsPatch = Omit<
+  UpdateSettingsInput,
+  "confirmFreeOnlyDisable" | "confirmFallbackConsent"
+>;
 
 /**
  * Pure validation of a settings patch beyond schema shape:
- * free-only can only be turned off with explicit confirmation.
+ * - free-only can only be turned off with explicit confirmation;
+ * - fallback can only be enabled with explicit consent (issue #39,
+ *   docs/API.md §9: "Fallback cannot be enabled without consent").
  * Returns an error message or null when acceptable.
  */
 export function validateSettingsPatch(patch: UpdateSettingsInput): string | null {
   if (patch.freeOnly === false && patch.confirmFreeOnlyDisable !== true) {
     return "Disabling free-only mode requires explicit confirmation.";
+  }
+  if (patch.fallbackEnabled === true && patch.confirmFallbackConsent !== true) {
+    return "Enabling provider fallback requires explicit consent.";
   }
   return null;
 }

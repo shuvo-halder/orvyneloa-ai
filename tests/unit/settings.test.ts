@@ -29,7 +29,17 @@ describe("updateSettingsSchema (MN-P06-001)", () => {
     expect(validateSettingsPatch({ freeOnly: false })).toContain("confirmation");
     expect(validateSettingsPatch({ freeOnly: false, confirmFreeOnlyDisable: true })).toBeNull();
     expect(validateSettingsPatch({ freeOnly: true })).toBeNull();
-    expect(validateSettingsPatch({ fallbackEnabled: true })).toBeNull();
+  });
+
+  it("requires explicit consent to enable fallback (issue #39)", () => {
+    expect(validateSettingsPatch({ fallbackEnabled: true })).toContain("consent");
+    expect(
+      validateSettingsPatch({ fallbackEnabled: true, confirmFallbackConsent: true }),
+    ).toBeNull();
+    expect(validateSettingsPatch({ fallbackEnabled: false })).toBeNull();
+    expect(
+      updateSettingsSchema.parse({ fallbackEnabled: true, confirmFallbackConsent: true }),
+    ).toMatchObject({ fallbackEnabled: true, confirmFallbackConsent: true });
   });
 });
 
@@ -41,6 +51,9 @@ describe("toEffectiveSettings defaults", () => {
     expect(effective.freeOnly).toBe(true);
     expect(effective.fallbackEnabled).toBe(false);
     expect(effective.summarizationEnabled).toBe(false);
+    // Issue #39: no consent/audit timestamps without a row.
+    expect(effective.fallbackConsentedAt).toBeNull();
+    expect(effective.freeOnlyDisabledConfirmedAt).toBeNull();
     expect(DEFAULT_SETTINGS.freeOnly).toBe(true);
     expect(DEFAULT_SETTINGS.fallbackEnabled).toBe(false);
     expect(DEFAULT_SETTINGS.summarizationEnabled).toBe(false);

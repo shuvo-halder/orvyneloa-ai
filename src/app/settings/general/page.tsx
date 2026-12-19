@@ -15,6 +15,8 @@ interface SettingsResponse {
   freeOnly: boolean;
   fallbackEnabled: boolean;
   summarizationEnabled: boolean;
+  fallbackConsentedAt: string | null;
+  freeOnlyDisabledConfirmedAt: string | null;
 }
 
 interface ModelOption {
@@ -334,13 +336,27 @@ export default function GeneralSettingsPage() {
             className="mt-0.5 size-4"
             checked={settings?.fallbackEnabled ?? false}
             disabled={!settings || saving}
-            onChange={(event) => void patch({ fallbackEnabled: event.target.checked })}
+            onChange={(event) => {
+              const next = event.target.checked;
+              if (next) {
+                const confirmed = window.confirm(
+                  "Enable provider fallback? If the selected provider fails before streaming starts, the request may be retried through another consented eligible provider.",
+                );
+                if (!confirmed) return;
+                void patch({ fallbackEnabled: true, confirmFallbackConsent: true });
+              } else {
+                void patch({ fallbackEnabled: false });
+              }
+            }}
           />
           <span>
             <span className="font-medium">Provider fallback (default off)</span>
             <span className="block text-xs text-muted-foreground">
               Only before streaming starts, only to a consented eligible provider, and never to
               bypass rate limits or exhausted quotas.
+              {settings?.fallbackConsentedAt
+                ? ` Consent recorded ${new Date(settings.fallbackConsentedAt).toLocaleString()}.`
+                : ""}
             </span>
           </span>
         </label>

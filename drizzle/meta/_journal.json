@@ -50,6 +50,13 @@
       "when": 1796898624064,
       "tag": "0006_model_capabilities_type",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797682219391,
+      "tag": "0007_settings_consent_audit",
+      "breakpoints": true
     }
   ]
 }

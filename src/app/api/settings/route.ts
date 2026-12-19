@@ -66,7 +66,22 @@ export async function PATCH(request: Request) {
 
     const patch = { ...input };
     delete patch.confirmFreeOnlyDisable;
-    const updated = await upsertSettings(db, user.id, patch);
+    delete patch.confirmFallbackConsent;
+
+    // Issue #39: persist consent/audit timestamps so enablement and
+    // the free-only-disable decision are recorded, not just checked.
+    const auditPatch: typeof patch & {
+      fallbackConsentedAt?: Date;
+      freeOnlyDisabledConfirmedAt?: Date;
+    } = { ...patch };
+    if (input.fallbackEnabled === true && input.confirmFallbackConsent === true) {
+      auditPatch.fallbackConsentedAt = new Date();
+    }
+    if (input.freeOnly === false && input.confirmFreeOnlyDisable === true) {
+      auditPatch.freeOnlyDisabledConfirmedAt = new Date();
+    }
+
+    const updated = await upsertSettings(db, user.id, auditPatch);
     return jsonResponse(updated);
   } catch (error) {
     return handleApiError(error);

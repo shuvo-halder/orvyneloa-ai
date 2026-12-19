@@ -296,6 +296,10 @@ export const userSettings = pgTable("user_settings", {
   fallbackEnabled: boolean("fallback_enabled").notNull().default(false),
   summarizationEnabled: boolean("summarization_enabled").notNull().default(false),
   fallbackConsentedAt: timestamp("fallback_consented_at", { withTimezone: true }),
+  /** Audit timestamp: when free-only was disabled with confirmation (issue #39). */
+  freeOnlyDisabledConfirmedAt: timestamp("free_only_disabled_confirmed_at", {
+    withTimezone: true,
+  }),
   ...timestamps,
 });
 
