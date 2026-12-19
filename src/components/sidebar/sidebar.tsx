@@ -94,6 +94,27 @@ export function Sidebar({
   const [draftTitle, setDraftTitle] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const loadSeqRef = useRef(0);
+  // Issue #38: menu placement (flip up near the scroll bottom) and
+  // outside-click dismissal.
+  const [menuOpensUp, setMenuOpensUp] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  function closeMenu() {
+    setOpenMenuId(null);
+    setRenamingId(null);
+    setConfirmDeleteId(null);
+  }
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function onPointerDown(event: MouseEvent) {
+      const el = menuRef.current;
+      if (el && !el.contains(event.target as Node)) closeMenu();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [openMenuId]);
 
   const loadApi = useCallback(async (search: string, archived: boolean) => {
     const seq = ++loadSeqRef.current;
@@ -289,6 +310,8 @@ export function Sidebar({
                   const isArchived = conversation.archivedAt !== null;
 
                   function closeMenu() {
+                    // Focus returns to the trigger; menu state resets.
+                    menuButtonRefs.current.get(conversation.id)?.focus();
                     setOpenMenuId(null);
                     setRenamingId(null);
                     setConfirmDeleteId(null);
@@ -375,7 +398,11 @@ export function Sidebar({
                       key={conversation.id}
                       className="group relative"
                       onKeyDown={(event) => {
-                        if (event.key === "Escape") closeMenu();
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          closeMenu();
+                        }
                       }}
                     >
                       {isRenaming ? (
@@ -426,13 +453,39 @@ export function Sidebar({
                             <span className="truncate">{conversation.title}</span>
                           </Link>
                           <button
+                            ref={(el) => {
+                              if (el) menuButtonRefs.current.set(conversation.id, el);
+                              else menuButtonRefs.current.delete(conversation.id);
+                            }}
                             type="button"
                             aria-label={`Conversation actions for ${conversation.title}`}
                             aria-haspopup="menu"
                             aria-expanded={isMenuOpen}
-                            onClick={() => {
-                              setOpenMenuId(isMenuOpen ? null : conversation.id);
+                            onClick={(event) => {
+                              const opening = !isMenuOpen;
+                              if (opening) {
+                                const rect = (
+                                  event.currentTarget as HTMLButtonElement
+                                ).getBoundingClientRect();
+                                setMenuOpensUp(window.innerHeight - rect.bottom < 220);
+                              }
+                              setOpenMenuId(opening ? conversation.id : null);
                               setConfirmDeleteId(null);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "ArrowDown" && !isMenuOpen) {
+                                event.preventDefault();
+                                const rect = (
+                                  event.currentTarget as HTMLButtonElement
+                                ).getBoundingClientRect();
+                                setMenuOpensUp(window.innerHeight - rect.bottom < 220);
+                                setOpenMenuId(conversation.id);
+                                window.setTimeout(() => {
+                                  menuRef.current
+                                    ?.querySelector<HTMLElement>('[role="menuitem"]')
+                                    ?.focus();
+                                }, 0);
+                              }
                             }}
                             className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                           >
@@ -443,9 +496,35 @@ export function Sidebar({
 
                       {isMenuOpen && !isRenaming ? (
                         <div
+                          ref={menuRef}
                           role="menu"
                           aria-label={`Actions for ${conversation.title}`}
-                          className="absolute right-0 z-20 mt-1 flex w-48 flex-col rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+                          onKeyDown={(event) => {
+                            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+                              if (event.key === "Tab") closeMenu();
+                              return;
+                            }
+                            const items = Array.from(
+                              event.currentTarget.querySelectorAll<HTMLElement>(
+                                '[role="menuitem"]:not([disabled])',
+                              ),
+                            );
+                            if (items.length === 0) return;
+                            const index = items.indexOf(document.activeElement as HTMLElement);
+                            event.preventDefault();
+                            const nextIndex =
+                              event.key === "ArrowDown"
+                                ? index < 0
+                                  ? 0
+                                  : (index + 1) % items.length
+                                : index <= 0
+                                  ? items.length - 1
+                                  : index - 1;
+                            items[nextIndex]?.focus();
+                          }}
+                          className={`absolute right-0 z-20 flex w-48 flex-col rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md ${
+                            menuOpensUp ? "bottom-full mb-1" : "mt-1"
+                          }`}
                         >
                           {isConfirmingDelete ? (
                             <>

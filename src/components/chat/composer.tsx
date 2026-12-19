@@ -5,8 +5,18 @@ import { Send, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
-/** Enter sends; Shift+Enter inserts a newline. Pure + unit-tested. */
-export function shouldSendMessageOnKeyDown(event: { key: string; shiftKey: boolean }): boolean {
+/**
+ * Enter sends; Shift+Enter inserts a newline. IME composition
+ * confirmations never send (issue #38): `isComposing` or the legacy
+ * keyCode 229 guard covers CJK IME Enter-to-confirm.
+ */
+export function shouldSendMessageOnKeyDown(event: {
+  key: string;
+  shiftKey: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+}): boolean {
+  if (event.isComposing || event.keyCode === 229) return false;
   return event.key === "Enter" && !event.shiftKey;
 }
 
@@ -40,7 +50,14 @@ export function Composer({
   }, [value]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (shouldSendMessageOnKeyDown(event)) {
+    if (
+      shouldSendMessageOnKeyDown({
+        key: event.key,
+        shiftKey: event.shiftKey,
+        isComposing: event.nativeEvent.isComposing,
+        keyCode: event.nativeEvent.keyCode,
+      })
+    ) {
       event.preventDefault();
       submit();
     }

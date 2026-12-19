@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { clearBrowserMockData } from "@/lib/chat/clear-browser-data";
+import { downloadBlob } from "@/lib/chat/download";
 import { isDeleteConfirmation } from "@/lib/validation/data";
 
 /**
@@ -25,12 +26,7 @@ export default function DataSettingsPage() {
       const response = await fetch("/api/data/export?confirm=account-export");
       if (!response.ok) throw new Error("export failed");
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `orvyneloa-data-export-${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `orvyneloa-data-export-${new Date().toISOString().slice(0, 10)}.json`);
     } catch {
       setError("Export failed. A running database is required.");
     }

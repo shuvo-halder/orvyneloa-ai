@@ -149,7 +149,7 @@ export default function ProviderSettingsPage() {
           Providers
         </h2>
         {providers === null && !error ? (
-          <p className="text-sm text-muted-foreground">Loading providersâ€¦</p>
+          <p className="text-sm text-muted-foreground">Loading providers…</p>
         ) : null}
         {providers?.map((provider) => (
           <div
@@ -159,16 +159,16 @@ export default function ProviderSettingsPage() {
             <div>
               <p className="text-sm font-medium">{provider.displayName}</p>
               <p className="text-xs text-muted-foreground">
-                {provider.slug} Â· {provider.adapterKind} Â·{" "}
-                {provider.isEnabled ? "enabled" : "disabled"} Â· {provider.modelCount ?? 0} model(s)
+                {provider.slug} · {provider.adapterKind} ·{" "}
+                {provider.isEnabled ? "enabled" : "disabled"} · {provider.modelCount ?? 0} model(s)
                 {provider.latestPricingVerifiedAt
-                  ? ` Â· pricing verified ${provider.latestPricingVerifiedAt.slice(0, 10)}`
-                  : " Â· pricing not verified"}
+                  ? ` · pricing verified ${provider.latestPricingVerifiedAt.slice(0, 10)}`
+                  : " · pricing not verified"}
                 {provider.requiresConsent
                   ? provider.consented
-                    ? " Â· consent granted"
-                    : " Â· consent required"
-                  : " Â· no consent needed"}
+                    ? " · consent granted"
+                    : " · consent required"
+                  : " · no consent needed"}
               </p>
               {provider.notes ? (
                 <p className="mt-1 text-xs text-muted-foreground">{provider.notes}</p>
@@ -191,7 +191,7 @@ export default function ProviderSettingsPage() {
                   disabled={busySlug === provider.slug}
                 >
                   {busySlug === provider.slug
-                    ? "Savingâ€¦"
+                    ? "Saving…"
                     : provider.consented
                       ? "Revoke consent"
                       : "Grant consent"}
@@ -239,8 +239,8 @@ export default function ProviderSettingsPage() {
           <span>
             <span className="font-medium">Summarize older context (off by default)</span>
             <span className="block text-xs text-muted-foreground">
-              Local extractive summaries only â€” no provider call and no cost. Original messages
-              are always preserved.
+              Local extractive summaries only — no provider call and no cost. Original messages are
+              always preserved.
             </span>
           </span>
         </label>

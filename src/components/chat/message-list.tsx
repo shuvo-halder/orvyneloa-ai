@@ -75,6 +75,32 @@ export function MessageList({
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const prevStreamingRef = useRef(false);
+  const prevIdsRef = useRef<ReadonlySet<string>>(new Set());
+
+  // Issue #38: announce streaming completion ONCE via a dedicated
+  // status region instead of wrapping the whole transcript in
+  // aria-live (which flooded screen readers per streamed token).
+  useEffect(() => {
+    const wasStreaming = prevStreamingRef.current;
+    const currentIds = new Set(messages.map((m) => m.id));
+    if (wasStreaming && !streaming) {
+      const last = messages.at(-1);
+      const label =
+        last?.status === "completed"
+          ? "Response complete."
+          : last?.status === "failed"
+            ? "Response failed."
+            : "Response finished.";
+      setAnnouncement("");
+      const t = window.setTimeout(() => setAnnouncement(label), 50);
+      return () => window.clearTimeout(t);
+    }
+    prevStreamingRef.current = streaming;
+    prevIdsRef.current = currentIds;
+    return undefined;
+  }, [messages, streaming]);
 
   function isNearBottom(): boolean {
     const el = scrollRef.current;
@@ -112,11 +138,15 @@ export function MessageList({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {/* Issue #38: completion-only announcements (transcript itself
+          is intentionally NOT a live region). */}
+      <p role="status" className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </p>
       <div
         ref={scrollRef}
         onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-6"
-        aria-live="polite"
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
           {error ? (

@@ -12,6 +12,16 @@ describe("shouldSendMessageOnKeyDown", () => {
     expect(shouldSendMessageOnKeyDown({ key: "Enter", shiftKey: true })).toBe(false);
     expect(shouldSendMessageOnKeyDown({ key: "a", shiftKey: false })).toBe(false);
   });
+
+  it("never sends while an IME composition is active (issue #38)", () => {
+    expect(shouldSendMessageOnKeyDown({ key: "Enter", shiftKey: false, isComposing: true })).toBe(
+      false,
+    );
+    expect(shouldSendMessageOnKeyDown({ key: "Enter", shiftKey: false, keyCode: 229 })).toBe(false);
+    expect(shouldSendMessageOnKeyDown({ key: "Enter", shiftKey: false, isComposing: false })).toBe(
+      true,
+    );
+  });
 });
 
 describe("mock stream helpers", () => {

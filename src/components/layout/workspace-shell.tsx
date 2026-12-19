@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Monitor, Moon, PanelLeft, Sun, X } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -89,6 +89,50 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Issue #38: drawer focus management — remember the opener,
+  // trap Tab inside the drawer while open, restore on close.
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const drawerReturnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    drawerReturnFocusRef.current = document.activeElement as HTMLElement | null;
+    const drawer = drawerRef.current;
+    const focusable = () =>
+      drawer
+        ? Array.from(
+            drawer.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.offsetParent !== null || el === document.activeElement)
+        : [];
+
+    const timer = window.setTimeout(() => {
+      (focusable()[0] ?? drawer)?.focus();
+    }, 0);
+
+    function onKeyDownTrap(event: KeyboardEvent) {
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDownTrap, true);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKeyDownTrap, true);
+      drawerReturnFocusRef.current?.focus?.();
+    };
+  }, [mobileOpen]);
+
   useEffect(() => {
     if (mobileOpen) {
       const t = window.setTimeout(focusConversationSearch, 0);
@@ -102,11 +146,14 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
 
       if (isMod && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        // Issue #38: with the desktop sidebar collapsed there is no
+        // search input — expand first, then focus.
         if (window.innerWidth < 768) {
           setMobileOpen(true);
           window.setTimeout(focusConversationSearch, 0);
         } else {
-          focusConversationSearch();
+          setCollapsed(false);
+          window.setTimeout(focusConversationSearch, 0);
         }
         return;
       }
@@ -141,12 +188,17 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
       }
 
       if (event.key === "Escape") {
-        setMobileOpen(false);
+        // Issue #38: only close the drawer when focus is inside it
+        // or nothing else handles Escape first — conversation menus
+        // (sidebar) handle their own Escape via bubbling stop.
+        if (mobileOpen) {
+          setMobileOpen(false);
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router, update]);
+  }, [router, update, mobileOpen]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
@@ -187,7 +239,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
                 <X aria-hidden className="size-5" />
               </button>
             </div>
-            <div className="h-[calc(100%-3.5rem)]">
+            <div ref={drawerRef} tabIndex={-1} className="h-[calc(100%-3.5rem)] outline-none">
               <Sidebar
                 activeConversationId={activeConversationId}
                 searchInputId="conversation-search-mobile"
@@ -204,7 +256,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open conversations"
-            className="flex size-10 items-center justify-center rounded-md hover:bg-accent md:hidden"
+            className="flex size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent md:hidden"
           >
             <Menu aria-hidden className="size-5" />
           </button>
@@ -213,7 +265,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             onClick={() => setCollapsed((value) => !value)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!collapsed}
-            className="hidden size-10 items-center justify-center rounded-md hover:bg-accent md:flex"
+            className="hidden size-10 shrink-0 items-center justify-center rounded-md hover:bg-accent md:flex"
           >
             <PanelLeft aria-hidden className="size-5" />
           </button>
@@ -222,10 +274,11 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             {headerTitle ?? "ModelNest"}
           </h1>
 
-          <ModelSelector />
-
-          <ThemeToggleButton />
-          <SignOutButton />
+          <span className="flex shrink-0 items-center gap-2">
+            <ModelSelector />
+            <ThemeToggleButton />
+            <SignOutButton />
+          </span>
         </header>
 
         <main className="min-h-0 flex-1">{children}</main>

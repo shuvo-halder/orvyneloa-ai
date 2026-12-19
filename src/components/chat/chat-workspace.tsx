@@ -17,6 +17,7 @@ import {
 import { chunkText, mockReplyFor } from "@/lib/chat/mock-stream";
 import { formatContextNotice } from "@/lib/chat/context-notice";
 import { conversationToMarkdown, exportFilename } from "@/lib/chat/export";
+import { downloadBlob } from "@/lib/chat/download";
 import { consumeChatSseStream, readModelSelection, remapTempMessageIds } from "@/lib/chat/sse";
 import { useMockStore } from "@/lib/chat/use-mock-store";
 
@@ -262,12 +263,7 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
               new Date().toISOString(),
             );
             const blob = new Blob([md], { type: "text/markdown" });
-            const url = URL.createObjectURL(blob);
-            const anchor = document.createElement("a");
-            anchor.href = url;
-            anchor.download = exportFilename(conversation, "md");
-            anchor.click();
-            URL.revokeObjectURL(url);
+            downloadBlob(blob, exportFilename(conversation, "md"));
           }}
           className="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
         >
