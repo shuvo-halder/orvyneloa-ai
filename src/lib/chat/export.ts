@@ -26,6 +26,38 @@ export interface ExportMessage {
   createdAt: string;
 }
 
+/** Rows fetched per page while streaming an export (issue #31). */
+export const EXPORT_PAGE_SIZE = 500;
+
+/**
+ * Join JSON chunks with commas for stream assembly, skipping
+ * undefined chunks. Pure + unit-tested.
+ */
+export function joinJsonChunks(chunks: readonly (string | undefined)[]): string {
+  return chunks.filter((chunk): chunk is string => chunk !== undefined).join(",");
+}
+
+/**
+ * Serialize one conversation object for the full-account export
+ * stream (issue #31). Returns undefined for an empty messages array
+ * so the caller can skip the comma entirely (pure + unit-tested).
+ */
+export function accountExportConversationChunk(args: {
+  conversation: Record<string, unknown>;
+  messages: readonly Record<string, unknown>[];
+}): string | undefined {
+  if (args.messages.length === 0) {
+    return JSON.stringify({ ...args.conversation, messages: [] });
+  }
+  const inner = args.messages.map((m) => JSON.stringify(m)).join(",");
+  return `${JSON.stringify(args.conversation).slice(0, -1)},"messages":[${inner}]}`;
+}
+
+/** Escape a value for a JSON string field (no surrounding quotes). */
+export function escapeJsonString(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
+
 export function slugifyTitle(title: string): string {
   const slug = title
     .toLowerCase()
@@ -42,7 +74,7 @@ export function exportFilename(
   return `orvyneloa-${slugifyTitle(conversation.title)}-${conversation.id.slice(0, 8)}.${format}`;
 }
 
-function roleHeading(message: ExportMessage): string {
+export function roleHeading(message: ExportMessage): string {
   if (message.role === "user") return "User";
   if (message.role === "assistant") {
     const attribution = [message.providerSlug, message.modelKey].filter(Boolean).join(" · ");

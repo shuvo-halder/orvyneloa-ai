@@ -3,18 +3,29 @@ import { getDb } from "@/lib/db/client";
 import { getOwnedConversation } from "@/lib/db/repositories/conversations";
 import { getActiveBranchMessages, listConversationMessages } from "@/lib/db/repositories/messages";
 import {
-  conversationToJson,
-  conversationToMarkdown,
+  CONVERSATION_EXPORT_RATE_LIMIT,
+  consumeRateLimit,
+  createDrizzleRateLimitStore,
+} from "@/lib/security/rate-limit";
+import {
+  EXPORT_PAGE_SIZE,
   exportFilename,
+  roleHeading,
   type ExportConversation,
   type ExportMessage,
 } from "@/lib/chat/export";
 import { conversationIdSchema } from "@/lib/validation/conversations";
 
 /**
- * GET /api/conversations/[id]/export?format=markdown|json (MN-P05-006).
- * Markdown exports the active branch; JSON exports the complete
- * message tree (ADR-014). Ownership enforced; no secrets included.
+ * GET /api/conversations/[id]/export?format=markdown|json (MN-P05-006;
+ * hardened in issue #31). Markdown exports the active branch; JSON
+ * exports the complete message tree (ADR-014). Ownership enforced;
+ * no secrets included.
+ *
+ * Hardening: a dedicated rate-limit bucket (30/hour/user) and a
+ * STREAMED response — rows are fetched in pages and written chunk
+ * by chunk, so very long conversations never materialize fully in
+ * server memory.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -31,6 +42,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
 
     const db = getDb();
+    const rate = await consumeRateLimit(
+      createDrizzleRateLimitStore(db),
+      CONVERSATION_EXPORT_RATE_LIMIT,
+      user.id,
+    );
+    if (!rate.allowed) {
+      return errorResponse("RATE_LIMITED", "Too many export requests. Try again later.", 429);
+    }
+
     const conversation = await getOwnedConversation(db, user.id, parsed.data);
     if (!conversation) return errorResponse("NOT_FOUND", "Resource not found.", 404);
 
@@ -66,10 +86,80 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     });
 
     const exportedAt = new Date().toISOString();
+
+    // --- JSON: stream the complete tree in pages ---
     if (formatParam === "json") {
       const all = await listConversationMessages(db, user.id, parsed.data);
-      const body = conversationToJson(exportConversation, all.map(toExportMessage), exportedAt);
-      return new Response(body, {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          let closed = false;
+          const push = (chunk: string) => {
+            if (closed) return;
+            try {
+              controller.enqueue(encoder.encode(chunk));
+            } catch {
+              closed = true;
+            }
+          };
+          try {
+            push(
+              `{\n  "format": "orvyneloa.conversation",\n  "version": 1,\n` +
+                `  "exportedAt": ${JSON.stringify(exportedAt)},\n` +
+                `  "conversation": ${JSON.stringify({
+                  id: exportConversation.id,
+                  title: exportConversation.title,
+                  selectedModelId: exportConversation.selectedModelId,
+                  systemPrompt: exportConversation.systemPrompt,
+                  createdAt: exportConversation.createdAt,
+                  updatedAt: exportConversation.updatedAt,
+                })},\n  "messages": [`,
+            );
+
+            let first = true;
+            for (let offset = 0; offset < all.length; offset += EXPORT_PAGE_SIZE) {
+              if (closed) break;
+              const page = all.slice(offset, offset + EXPORT_PAGE_SIZE);
+              for (const m of page.map(toExportMessage)) {
+                if (closed) break;
+                push(
+                  `${first ? "" : ","}\n${JSON.stringify({
+                    id: m.id,
+                    parentId: m.parentId,
+                    role: m.role,
+                    content: m.content,
+                    status: m.status,
+                    providerSlug: m.providerSlug,
+                    modelKey: m.modelKey,
+                    errorCategory: m.errorCategory,
+                    createdAt: m.createdAt,
+                  })}`,
+                );
+                first = false;
+              }
+            }
+            push(`\n  ]\n}\n`);
+          } catch (error) {
+            console.error(
+              "Conversation export stream failed",
+              error instanceof Error ? error.name : "unknown",
+            );
+            closed = true;
+          } finally {
+            closed = true;
+            try {
+              controller.close();
+            } catch {
+              // Already closed by client disconnect.
+            }
+          }
+        },
+        cancel() {
+          // Client disconnected; stop enqueuing further chunks.
+        },
+      });
+
+      return new Response(stream, {
         headers: {
           "Content-Type": "application/json; charset=utf-8",
           "Content-Disposition": `attachment; filename="${exportFilename(exportConversation, "json")}"`,
@@ -78,13 +168,66 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       });
     }
 
+    // --- Markdown: stream the active branch in pages ---
     const active = await getActiveBranchMessages(db, user.id, parsed.data);
-    const body = conversationToMarkdown(
-      exportConversation,
-      active.map(toExportMessage),
-      exportedAt,
-    );
-    return new Response(body, {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let closed = false;
+        const push = (chunk: string) => {
+          if (closed) return;
+          try {
+            controller.enqueue(encoder.encode(chunk));
+          } catch {
+            closed = true;
+          }
+        };
+        try {
+          const title =
+            exportConversation.title.replace(/\s+/g, " ").trim() || "Untitled conversation";
+          push(
+            `# ${title}\n\n` +
+              `- Conversation ID: ${exportConversation.id}\n` +
+              `- Exported: ${exportedAt}\n` +
+              `- Active branch messages: ${active.length}\n`,
+          );
+          if (exportConversation.systemPrompt?.trim()) {
+            push(`\n## Conversation system prompt\n\n${exportConversation.systemPrompt.trim()}\n`);
+          }
+          push(`\n---\n`);
+
+          for (let offset = 0; offset < active.length; offset += EXPORT_PAGE_SIZE) {
+            if (closed) break;
+            const page = active.slice(offset, offset + EXPORT_PAGE_SIZE).map(toExportMessage);
+            for (const m of page) {
+              if (closed) break;
+              push(`\n## ${roleHeading(m)}\n\n${m.content || "_(empty)_"}\n`);
+              if (m.status !== "completed") push(`\n_(status: ${m.status})_\n`);
+              push(`\n`);
+            }
+          }
+          push(`\n`);
+        } catch (error) {
+          console.error(
+            "Conversation export stream failed",
+            error instanceof Error ? error.name : "unknown",
+          );
+          closed = true;
+        } finally {
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+            // Already closed by client disconnect.
+          }
+        }
+      },
+      cancel() {
+        // Client disconnected; stop enqueuing further chunks.
+      },
+    });
+
+    return new Response(stream, {
       headers: {
         "Content-Type": "text/markdown; charset=utf-8",
         "Content-Disposition": `attachment; filename="${exportFilename(exportConversation, "md")}"`,

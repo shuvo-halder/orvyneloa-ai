@@ -21,7 +21,7 @@ export default function DataSettingsPage() {
   async function handleExportAll() {
     setError(null);
     try {
-      const response = await fetch("/api/data/export");
+      const response = await fetch("/api/data/export?confirm=account-export");
       if (!response.ok) throw new Error("export failed");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);

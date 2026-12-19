@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  EXPORT_PAGE_SIZE,
+  accountExportConversationChunk,
   conversationToJson,
   conversationToMarkdown,
+  escapeJsonString,
   exportFilename,
+  joinJsonChunks,
   slugifyTitle,
   type ExportConversation,
   type ExportMessage,
@@ -117,5 +121,43 @@ describe("export formatting (MN-P05-006)", () => {
       "2026-12-10T02:00:00.000Z",
     );
     expect(md).toContain("_(status: interrupted)_");
+  });
+});
+
+describe("streaming export helpers (issue #31)", () => {
+  it("exports a sane page size", () => {
+    expect(EXPORT_PAGE_SIZE).toBe(500);
+  });
+
+  it("joinJsonChunks skips undefined and joins with commas", () => {
+    expect(joinJsonChunks(["a", undefined, "b"])).toBe("a,b");
+    expect(joinJsonChunks([])).toBe("");
+    expect(joinJsonChunks([undefined])).toBe("");
+  });
+
+  it("accountExportConversationChunk embeds messages and stays valid JSON", () => {
+    const chunk = accountExportConversationChunk({
+      conversation: { id: "c1", title: "T" },
+      messages: [{ id: "m1" }, { id: "m2" }],
+    });
+    expect(chunk).toBeDefined();
+    expect(JSON.parse(chunk!)).toEqual({
+      id: "c1",
+      title: "T",
+      messages: [{ id: "m1" }, { id: "m2" }],
+    });
+  });
+
+  it("accountExportConversationChunk handles empty messages", () => {
+    const chunk = accountExportConversationChunk({
+      conversation: { id: "c1" },
+      messages: [],
+    });
+    expect(JSON.parse(chunk!)).toEqual({ id: "c1", messages: [] });
+  });
+
+  it("escapeJsonString round-trips through JSON.parse", () => {
+    const tricky = 'quote " back\\slash newline\n tab\t';
+    expect(JSON.parse(`"${escapeJsonString(tricky)}"`)).toBe(tricky);
   });
 });

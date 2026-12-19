@@ -120,6 +120,23 @@ export function loginRateLimitPolicies(limits: { maxAttempts: number; windowSeco
   };
 }
 
+/**
+ * Export buckets (issue #31): full-account export is the heaviest
+ * read in the app, so it gets a tight budget; single-conversation
+ * export is lighter but still dedicated (not the generic API bucket).
+ */
+export const ACCOUNT_EXPORT_RATE_LIMIT: RateLimitPolicy = {
+  bucket: "data-export",
+  limit: 3,
+  windowSeconds: 3600,
+};
+
+export const CONVERSATION_EXPORT_RATE_LIMIT: RateLimitPolicy = {
+  bucket: "conversation-export",
+  limit: 30,
+  windowSeconds: 3600,
+};
+
 export function hashRateLimitIdentifier(identifier: string): string {
   return createHash("sha256").update(identifier).digest("hex");
 }
