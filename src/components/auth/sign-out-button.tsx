@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
+import { clearBrowserMockData } from "@/lib/chat/clear-browser-data";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -12,6 +13,9 @@ export function SignOutButton() {
 
   async function onClick() {
     setPending(true);
+    // Issue #30: signing out clears this browser's mock/dev-preview
+    // data so stale mock chats never leak into the next session.
+    clearBrowserMockData();
     await authClient.signOut();
     setPending(false);
     router.push("/login");

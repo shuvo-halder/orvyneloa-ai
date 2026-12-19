@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { BROWSER_MOCK_STORAGE_KEYS, clearBrowserMockData } from "@/lib/chat/clear-browser-data";
+
+describe("clearBrowserMockData (issue #30)", () => {
+  const originalWindow = globalThis.window;
+
+  afterEach(() => {
+    globalThis.window = originalWindow;
+    vi.restoreAllMocks();
+  });
+
+  it("removes mock store, model selection, and theme keys", () => {
+    const removed: string[] = [];
+    globalThis.window = {
+      localStorage: {
+        removeItem: (key: string) => {
+          removed.push(key);
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+
+    clearBrowserMockData();
+
+    expect(removed).toEqual([...BROWSER_MOCK_STORAGE_KEYS]);
+    expect(removed).toContain("modelnest.mock.v1");
+    expect(removed).toContain("modelnest.modelSelection");
+    expect(removed).toContain("modelnest-theme");
+  });
+
+  it("swallows storage errors and is a no-op without window", () => {
+    globalThis.window = {
+      localStorage: {
+        removeItem: () => {
+          throw new Error("denied");
+        },
+      },
+    } as unknown as Window & typeof globalThis;
+    expect(() => clearBrowserMockData()).not.toThrow();
+
+    globalThis.window = undefined as unknown as Window & typeof globalThis;
+    expect(() => clearBrowserMockData()).not.toThrow();
+  });
+});

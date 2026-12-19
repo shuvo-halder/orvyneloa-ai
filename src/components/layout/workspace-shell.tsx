@@ -27,10 +27,27 @@ function ThemeToggleButton() {
         ? "Theme: light. Switch to dark."
         : "Theme: dark. Switch to system.";
 
+  // Issue #30: persist through the settings API so the header toggle
+  // and General settings share one server-side value (previously the
+  // header wrote only localStorage and General overwrote it).
+  async function handleToggle() {
+    const value = next[theme];
+    setTheme(value);
+    try {
+      await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: value }),
+      });
+    } catch {
+      // Local choice still applies on this device.
+    }
+  }
+
   return (
     <button
       type="button"
-      onClick={() => setTheme(next[theme])}
+      onClick={() => void handleToggle()}
       aria-label={label}
       title={label}
       className="flex size-10 items-center justify-center rounded-md hover:bg-accent"

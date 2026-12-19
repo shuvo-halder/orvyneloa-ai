@@ -176,6 +176,9 @@ export default function GeneralSettingsPage() {
             <option value="light">Light</option>
             <option value="dark">Dark</option>
           </select>
+          <p className="text-xs text-muted-foreground">
+            Saved to your account; the header theme button writes to the same setting.
+          </p>
         </div>
       </section>
 

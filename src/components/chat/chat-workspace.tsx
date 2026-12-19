@@ -360,6 +360,9 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   const [editingReal, setEditingReal] = useState<{ id: string; draft: string } | null>(null);
   const [activeLeafId, setActiveLeafId] = useState<string | null | undefined>(undefined);
   const [streaming, setStreaming] = useState(false);
+  // Issue #30: only show the Summarize control when summarization is
+  // enabled in settings (the API 422s otherwise — a doomed button).
+  const [summarizationEnabled, setSummarizationEnabled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(
@@ -406,6 +409,25 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/settings");
+        if (!response.ok) return;
+        const data = (await response.json()) as { summarizationEnabled?: boolean };
+        if (!cancelled && data.summarizationEnabled === true) {
+          setSummarizationEnabled(true);
+        }
+      } catch {
+        // Settings unavailable: control stays hidden (fail-closed).
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const displayedMessages = getActivePath(
     messages,
@@ -855,14 +877,16 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           >
             Export JSON
           </a>
-          <button
-            type="button"
-            onClick={() => void handleSummarize()}
-            disabled={streaming}
-            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
-          >
-            Summarize older context
-          </button>
+          {summarizationEnabled ? (
+            <button
+              type="button"
+              onClick={() => void handleSummarize()}
+              disabled={streaming}
+              className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:opacity-50"
+            >
+              Summarize older context
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => void handleResetContext()}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
+import { clearBrowserMockData } from "@/lib/chat/clear-browser-data";
 import { isDeleteConfirmation } from "@/lib/validation/data";
 
 /**
@@ -55,6 +56,9 @@ export default function DataSettingsPage() {
         }
         throw new Error(message);
       }
+      // Issue #30: account is gone — also clear this browser's
+      // mock/dev-preview data so deleted mock chats stay deleted.
+      clearBrowserMockData();
       router.push("/login");
       router.refresh();
     } catch (caught) {
