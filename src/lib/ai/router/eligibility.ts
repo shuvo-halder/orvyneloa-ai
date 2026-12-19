@@ -40,6 +40,18 @@ export interface EligibilityResult {
 
 export const DEFAULT_PRICING_MAX_AGE_DAYS = 30;
 
+/**
+ * Providers whose pricing never goes stale (issue #26): the local
+ * mock provider has no real pricing to verify, so its free status
+ * is perpetual — a hard-coded verified-at date would make the
+ * default dev provider die by calendar after the freshness window.
+ */
+const PERPETUAL_PRICING_PROVIDER_SLUGS: ReadonlySet<string> = new Set(["mock"]);
+
+export function isPerpetualPricingModel(model: ModelDefinition): boolean {
+  return PERPETUAL_PRICING_PROVIDER_SLUGS.has(model.providerSlug);
+}
+
 export function evaluateEligibility(
   model: ModelDefinition,
   provider: ProviderDefinition,
@@ -80,13 +92,17 @@ export function evaluateEligibility(
       if (!isZeroPrice(model.inputPricePerMillion) || !isZeroPrice(model.outputPricePerMillion)) {
         reasons.push("pricing_paid");
       }
-      if (!model.pricingVerifiedAt) {
-        reasons.push("pricing_unknown");
-      } else {
-        const verifiedAt = Date.parse(model.pricingVerifiedAt);
-        const ageMs = now.getTime() - verifiedAt;
-        if (Number.isNaN(verifiedAt) || ageMs < 0 || ageMs > maxAgeDays * 24 * 60 * 60 * 1000) {
-          reasons.push("pricing_stale");
+      // Issue #26: mock pricing is perpetual (see
+      // isPerpetualPricingModel) — never stale by calendar date.
+      if (!isPerpetualPricingModel(model)) {
+        if (!model.pricingVerifiedAt) {
+          reasons.push("pricing_unknown");
+        } else {
+          const verifiedAt = Date.parse(model.pricingVerifiedAt);
+          const ageMs = now.getTime() - verifiedAt;
+          if (Number.isNaN(verifiedAt) || ageMs < 0 || ageMs > maxAgeDays * 24 * 60 * 60 * 1000) {
+            reasons.push("pricing_stale");
+          }
         }
       }
     }

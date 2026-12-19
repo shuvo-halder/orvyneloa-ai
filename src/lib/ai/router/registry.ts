@@ -30,6 +30,18 @@ export const PROVIDERS: readonly ProviderDefinition[] = [
 
 const MOCK_VERIFIED_AT = "2026-12-10T00:00:00.000Z";
 
+/**
+ * Non-negative decimal price format for per-million-token prices
+ * (issue #26): digits with an optional fractional part, no sign, no
+ * exponent, no commas/currency symbols. Zero is allowed ("0",
+ * "0.00"); empty/negative/garbage strings are not.
+ */
+export const PRICE_PER_MILLION_REGEX = /^\d+(\.\d+)?$/;
+
+export function isValidPricePerMillion(value: string | null): boolean {
+  return value === null || PRICE_PER_MILLION_REGEX.test(value.trim());
+}
+
 export const MODELS: readonly ModelDefinition[] = [
   {
     id: "mock-fast",
@@ -141,6 +153,15 @@ export function validateModelDefinition(model: ModelDefinition): string[] {
   }
 
   const zeroPrice = (value: string | null) => value !== null && Number(value) === 0;
+
+  for (const [field, value] of [
+    ["inputPricePerMillion", model.inputPricePerMillion],
+    ["outputPricePerMillion", model.outputPricePerMillion],
+  ] as const) {
+    if (!isValidPricePerMillion(value)) {
+      issues.push(`${field} must be a non-negative decimal (e.g. "0", "0.50", "2.5")`);
+    }
+  }
 
   if (model.pricingStatus === "verified_free") {
     if (!zeroPrice(model.inputPricePerMillion) || !zeroPrice(model.outputPricePerMillion)) {

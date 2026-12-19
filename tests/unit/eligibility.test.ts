@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModelDefinition, ProviderDefinition } from "@/lib/ai/providers/types";
-import { evaluateEligibility, selectAutoModel } from "@/lib/ai/router/eligibility";
+import {
+  evaluateEligibility,
+  isPerpetualPricingModel,
+  selectAutoModel,
+} from "@/lib/ai/router/eligibility";
 import { MODELS, PROVIDERS, getProviderBySlug } from "@/lib/ai/router/registry";
 
 const NOW = new Date("2026-12-20T00:00:00.000Z");
@@ -68,17 +72,58 @@ describe("evaluateEligibility (MN-P04-005)", () => {
   });
 
   it("rejects stale pricing verification (30-day default boundary)", () => {
-    const stale = model({ pricingVerifiedAt: "2026-11-01T00:00:00.000Z" });
+    // Issue #26: the freshness rule applies to external providers;
+    // mock models are perpetual (covered by the next test).
+    const stale = model({
+      providerSlug: "openai-compatible",
+      pricingVerifiedAt: "2026-11-01T00:00:00.000Z",
+    });
     expect(
-      evaluateEligibility(stale, mockProvider, { freeOnly: true, consented: true, now: NOW })
+      evaluateEligibility(stale, externalProvider, { freeOnly: true, consented: true, now: NOW })
         .reasons,
     ).toContain("pricing_stale");
 
-    const fresh = model({ pricingVerifiedAt: "2026-11-25T00:00:00.000Z" });
+    const fresh = model({
+      providerSlug: "openai-compatible",
+      pricingVerifiedAt: "2026-11-25T00:00:00.000Z",
+    });
     expect(
-      evaluateEligibility(fresh, mockProvider, { freeOnly: true, consented: true, now: NOW })
+      evaluateEligibility(fresh, externalProvider, { freeOnly: true, consented: true, now: NOW })
         .eligible,
     ).toBe(true);
+  });
+
+  it("never goes stale for mock provider models (issue #26 perpetual pricing)", () => {
+    // A mock model verified long ago stays eligible in free-only mode.
+    const ancient = model({ providerSlug: "mock", pricingVerifiedAt: "2020-01-01T00:00:00.000Z" });
+    expect(isPerpetualPricingModel(ancient)).toBe(true);
+    expect(
+      evaluateEligibility(ancient, mockProvider, { freeOnly: true, consented: false, now: NOW })
+        .eligible,
+    ).toBe(true);
+
+    // The shipped mock models stay eligible far in the future too.
+    const farFuture = new Date("2099-01-01T00:00:00.000Z");
+    for (const m of MODELS) {
+      expect(
+        evaluateEligibility(m, mockProvider, { freeOnly: true, consented: false, now: farFuture })
+          .eligible,
+      ).toBe(true);
+    }
+
+    // Non-mock providers keep the freshness rule.
+    const external = model({
+      providerSlug: "openai-compatible",
+      pricingVerifiedAt: "2020-01-01T00:00:00.000Z",
+    });
+    expect(isPerpetualPricingModel(external)).toBe(false);
+    expect(
+      evaluateEligibility(external, externalProvider, {
+        freeOnly: true,
+        consented: true,
+        now: NOW,
+      }).reasons,
+    ).toContain("pricing_stale");
   });
 
   it("rejects nonzero prices even when marked verified_free", () => {

@@ -5,6 +5,7 @@ import {
   PROVIDERS,
   getModelById,
   getProviderBySlug,
+  isValidPricePerMillion,
   listModelsByProvider,
   modelDefinitionFromDbRow,
   validateModelDefinition,
@@ -62,6 +63,38 @@ describe("registry (MN-P04-004)", () => {
     expect(
       validateModelDefinition({ ...base, providerSlug: "nope", freeEligible: false }).join(" "),
     ).toContain("unknown providerSlug");
+  });
+
+  it("validates non-negative decimal price format (issue #26)", () => {
+    expect(isValidPricePerMillion("0")).toBe(true);
+    expect(isValidPricePerMillion("0.00")).toBe(true);
+    expect(isValidPricePerMillion("2.5")).toBe(true);
+    expect(isValidPricePerMillion(null)).toBe(true);
+    expect(isValidPricePerMillion("abc")).toBe(false);
+    expect(isValidPricePerMillion("-1")).toBe(false);
+    expect(isValidPricePerMillion("")).toBe(false);
+    expect(isValidPricePerMillion("1e3")).toBe(false);
+    expect(isValidPricePerMillion("$1.00")).toBe(false);
+    expect(isValidPricePerMillion(".5")).toBe(false);
+
+    const base: ModelDefinition = {
+      id: "bad-price",
+      providerSlug: "mock",
+      modelKey: "bad-price",
+      displayName: "Bad Price",
+      contextWindow: 1000,
+      maxOutputTokens: 100,
+      capabilities: ["text"],
+      isEnabled: true,
+      freeEligible: false,
+      pricingStatus: "verified_paid",
+      inputPricePerMillion: "abc",
+      outputPricePerMillion: "-1",
+      pricingVerifiedAt: null,
+    };
+    const issues = validateModelDefinition(base).join(" ");
+    expect(issues).toContain("inputPricePerMillion must be a non-negative decimal");
+    expect(issues).toContain("outputPricePerMillion must be a non-negative decimal");
   });
 });
 

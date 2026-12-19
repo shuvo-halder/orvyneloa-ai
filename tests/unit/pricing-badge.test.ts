@@ -70,4 +70,16 @@ describe("updateModelSchema", () => {
       updateModelSchema.parse({ pricingSourceUrl: "https://x.test/pricing" }).pricingSourceUrl,
     ).toBe("https://x.test/pricing");
   });
+
+  it("enforces non-negative decimal price format (issue #26)", () => {
+    expect(updateModelSchema.parse({ inputPricePerMillion: "0" }).inputPricePerMillion).toBe("0");
+    expect(updateModelSchema.parse({ outputPricePerMillion: "2.50" }).outputPricePerMillion).toBe(
+      "2.50",
+    );
+    expect(updateModelSchema.parse({ inputPricePerMillion: null }).inputPricePerMillion).toBeNull();
+    expect(() => updateModelSchema.parse({ inputPricePerMillion: "abc" })).toThrow();
+    expect(() => updateModelSchema.parse({ inputPricePerMillion: "-1" })).toThrow();
+    expect(() => updateModelSchema.parse({ outputPricePerMillion: "" })).toThrow();
+    expect(() => updateModelSchema.parse({ outputPricePerMillion: "1e3" })).toThrow();
+  });
 });
