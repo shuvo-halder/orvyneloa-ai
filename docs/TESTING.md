@@ -477,6 +477,35 @@ Branch `feat/phase-06-settings-usage` from `feat/phase-05-context-advanced` @ `d
 | `pnpm test:e2e` | Gate | **3/3 passed** |
 | Live settings persistence, consent toggles, export/delete execution | MN-P06-001…006 | **NOT RUN** — requires database/session (ADR-021); no deletion executed; tasks in REVIEW |
 
+## 18. Post-Phase-06 Review Fixes — E2E Evidence (2026-12-20)
+
+GitHub issue #33 (authenticated E2E gap) investigated on branch
+`test/issue-33-authenticated-e2e`. Finding (honest): a fully
+authenticated browser flow **cannot run on this machine** — the
+chat/settings routes are behind the server-side DB-validated
+session check (issue #13, `requireSessionUser` with
+`disableCookieCache`), there is no PostgreSQL/Docker available
+(ADR-021), and the client-only mock workspace is therefore
+unreachable in a browser without a real session. No fake auth was
+added. What was added and verified:
+
+| Spec | Covers | Result |
+|---|---|---|
+| `tests/e2e/authenticated.spec.ts` | `/c/mock-welcome` requires a session → `/login` (server-side guard boundary) | Pass |
+| Existing 3 specs | Unauthenticated redirects + login render | Pass |
+
+A forged-session-cookie variant was implemented, run twice, and
+removed: under `next dev` the server redirect aborts the original
+navigation (`ERR_ABORTED`) before Playwright observes it — a
+harness/timing artifact on this machine, not a product signal; the
+removal reason is documented in the spec header.
+
+| Command | Result |
+|---|---|
+| `pnpm lint` | Exit 0 |
+| `pnpm test:e2e` | **4/4 passed** (2026-12-20) |
+| Authenticated flows (new-chat/streaming/edit/branching/export) | **NOT RUN** — requires test database (MN-P07-003); tracked by issue #33 remainder, not claimed fixed here |
+
 
 
 
