@@ -17,8 +17,8 @@ const schema = { ...appSchema, ...authSchema };
 export type Db = NodePgDatabase<typeof schema>;
 
 interface DbGlobal {
-  __modelnestPool?: Pool;
-  __modelnestDb?: Db;
+  __orvyneloaPool?: Pool;
+  __orvyneloaDb?: Db;
 }
 
 const globalForDb = globalThis as unknown as DbGlobal;
@@ -40,10 +40,10 @@ export function getDb(): Db {
   // Single shared pool for the process lifetime (issue #8): caching is
   // unconditional — production must never create a fresh Pool per call.
   // `globalThis` additionally survives dev HMR module reloads.
-  const existing = cachedDb ?? globalForDb.__modelnestDb;
+  const existing = cachedDb ?? globalForDb.__orvyneloaDb;
   if (existing) {
     cachedDb = existing;
-    cachedPool = globalForDb.__modelnestPool;
+    cachedPool = globalForDb.__orvyneloaPool;
     return existing;
   }
 
@@ -57,8 +57,8 @@ export function getDb(): Db {
 
   cachedDb = db;
   cachedPool = pool;
-  globalForDb.__modelnestPool = pool;
-  globalForDb.__modelnestDb = db;
+  globalForDb.__orvyneloaPool = pool;
+  globalForDb.__orvyneloaDb = db;
 
   return db;
 }
@@ -88,11 +88,11 @@ export async function checkDatabaseConnection(
 }
 
 export async function closeDb(): Promise<void> {
-  const pool = cachedPool ?? globalForDb.__modelnestPool;
+  const pool = cachedPool ?? globalForDb.__orvyneloaPool;
   cachedDb = undefined;
   cachedPool = undefined;
-  globalForDb.__modelnestPool = undefined;
-  globalForDb.__modelnestDb = undefined;
+  globalForDb.__orvyneloaPool = undefined;
+  globalForDb.__orvyneloaDb = undefined;
   if (pool) {
     await pool.end().catch(() => undefined);
   }

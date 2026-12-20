@@ -1,4 +1,4 @@
-# ModelNest — Known Issues
+# Orvyneloa — Known Issues
 
 - Last updated: 2026-12-09
 - Status values: `OPEN`, `INVESTIGATING`, `FIXED`, `ACCEPTED_RISK`, `DEFERRED`, `CLOSED`
@@ -72,7 +72,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 - **Severity:** High (residual risk)
 - **Status:** ACCEPTED_RISK
 - **Related task:** MN-P04-005, MN-P07-001
-- **Description:** ModelNest can reject unknown or paid models and require fresh verification, but provider billing, free-tier changes, taxes, overages, and account behavior remain outside application control.
+- **Description:** Orvyneloa can reject unknown or paid models and require fresh verification, but provider billing, free-tier changes, taxes, overages, and account behavior remain outside application control.
 - **Reproduction:** Not applicable until integration. This is a structural limitation.
 - **Expected:** The application communicates limits clearly and fails closed.
 - **Actual:** No runtime guarantee exists; no external provider is enabled.

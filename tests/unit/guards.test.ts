@@ -74,11 +74,11 @@ describe("origin validation", () => {
   it("builds the allowlist from environment values", () => {
     const origins = trustedOriginsFromEnv({
       TRUSTED_ORIGINS: "https://extra.example.com",
-      APP_URL: "https://modelnest.example.com",
-      BETTER_AUTH_URL: "https://modelnest.example.com",
+      APP_URL: "https://orvyneloa.example.com",
+      BETTER_AUTH_URL: "https://orvyneloa.example.com",
     });
 
     expect(origins.has("https://extra.example.com")).toBe(true);
-    expect(origins.has("https://modelnest.example.com")).toBe(true);
+    expect(origins.has("https://orvyneloa.example.com")).toBe(true);
   });
 });

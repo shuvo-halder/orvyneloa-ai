@@ -1,4 +1,4 @@
-# ModelNest — API Specification
+# Orvyneloa — API Specification
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09

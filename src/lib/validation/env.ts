@@ -55,7 +55,7 @@ const serverEnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 
-    APP_NAME: z.string().default("ModelNest"),
+    APP_NAME: z.string().default("Orvyneloa"),
     APP_URL: optionalUrl,
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),

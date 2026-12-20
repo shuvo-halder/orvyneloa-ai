@@ -1,4 +1,4 @@
-# ModelNest — Architecture Decision Records
+# Orvyneloa — Architecture Decision Records
 
 - Last updated: 2026-12-09
 - Status values: `proposed`, `accepted`, `superseded`, `rejected`
@@ -15,7 +15,7 @@ Accepted decisions must not be silently replaced. A new ADR must reference and s
 
 ### Context
 
-ModelNest is a single-user application deployed on a small VPS. It needs a polished UI, protected APIs, persistent chat, streaming, and multiple provider adapters without unnecessary operational overhead.
+Orvyneloa is a single-user application deployed on a small VPS. It needs a polished UI, protected APIs, persistent chat, streaming, and multiple provider adapters without unnecessary operational overhead.
 
 ### Options Considered
 
@@ -83,7 +83,7 @@ One stateful service is easier to back up, secure, and deploy on a small VPS. A 
 
 ### Context
 
-ModelNest must support multiple external providers and never expose credentials to the browser or core domain.
+Orvyneloa must support multiple external providers and never expose credentials to the browser or core domain.
 
 ### Options Considered
 
@@ -94,7 +94,7 @@ ModelNest must support multiple external providers and never expose credentials 
 
 ### Decision
 
-Implement an internal provider adapter contract and registry. The browser communicates only with ModelNest APIs. Credentials remain in server environment variables for the MVP.
+Implement an internal provider adapter contract and registry. The browser communicates only with Orvyneloa APIs. Credentials remain in server environment variables for the MVP.
 
 ### Reason
 
@@ -362,7 +362,7 @@ The target is a small Linux VPS that may already have a reverse proxy.
 
 ### Decision
 
-Use Docker Compose with `modelnest-app`, `modelnest-db`, and `modelnest-nginx` when a dedicated proxy is required. PostgreSQL stays on a private network with no published port. Integrate with an existing proxy instead of disrupting it.
+Use Docker Compose with `orvyneloa-app`, `orvyneloa-db`, and `orvyneloa-nginx` when a dedicated proxy is required. PostgreSQL stays on a private network with no published port. Integrate with an existing proxy instead of disrupting it.
 
 ### Reason
 

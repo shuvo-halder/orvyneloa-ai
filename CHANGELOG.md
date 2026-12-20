@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to ModelNest are documented here. The format follows a human-readable version-based history. Dates use UTC.
+All notable changes to Orvyneloa are documented here. The format follows a human-readable version-based history. Dates use UTC.
 
 ## [0.1.0-alpha] — 2026-12-09
 

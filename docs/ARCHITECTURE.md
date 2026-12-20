@@ -1,4 +1,4 @@
-# ModelNest — System Architecture
+# Orvyneloa — System Architecture
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09
@@ -6,13 +6,13 @@
 
 ## 1. Architectural Style
 
-ModelNest uses a **lightweight modular monolith**:
+Orvyneloa uses a **lightweight modular monolith**:
 
 - One deployable Next.js application serves the UI and protected API route handlers.
 - PostgreSQL is the only required stateful service.
 - No Redis, message broker, Kubernetes, vector database, or separate AI microservice.
 - AI provider integration is isolated behind internal interfaces.
-- Deployment consists of `modelnest-app`, `modelnest-db`, and optional `modelnest-nginx`.
+- Deployment consists of `orvyneloa-app`, `orvyneloa-db`, and optional `orvyneloa-nginx`.
 
 This style minimizes operational complexity while preserving module boundaries that can be extracted later if justified.
 
@@ -22,7 +22,7 @@ This style minimizes operational complexity while preserving module boundaries t
 flowchart LR
     Owner[Single Owner Browser]
     Nginx[Nginx HTTPS / Reverse Proxy]
-    App[ModelNest Next.js App]
+    App[Orvyneloa Next.js App]
     DB[(PostgreSQL)]
     Mock[Mock Provider]
     External[Authorized External AI Provider]
@@ -317,9 +317,9 @@ No eligible model means a safe failure, never a paid fallback.
 
 ```mermaid
 flowchart TB
-    Internet[Internet] --> Nginx[modelnest-nginx]
-    Nginx --> App[modelnest-app]
-    App --> DB[(modelnest-db)]
+    Internet[Internet] --> Nginx[orvyneloa-nginx]
+    Nginx --> App[orvyneloa-app]
+    App --> DB[(orvyneloa-db)]
     App --> Providers[Allowlisted External Providers]
 
     subgraph Edge Network

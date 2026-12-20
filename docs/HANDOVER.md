@@ -1,4 +1,4 @@
-# ModelNest — Handover
+# Orvyneloa — Handover
 
 - **Last updated:** 2026-12-10 11:10 UTC
 - **Version:** `0.1.0-alpha`
@@ -10,7 +10,7 @@
 
 ## 1. Project Summary
 
-ModelNest is a self-hosted, single-user, multi-model AI chat application. It uses a lightweight modular monolith architecture:
+Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It uses a lightweight modular monolith architecture:
 
 - Next.js App Router + TypeScript strict mode.
 - PostgreSQL + Drizzle ORM.
@@ -159,7 +159,7 @@ Documentation checks (Phase 00):
 
 Phase 01 checks (2026-12-09/10 session, historical):
 
-- `pnpm build` — passed (Next.js 16.5.1); production smoke HTTP 200 with ModelNest content.
+- `pnpm build` — passed (Next.js 16.5.1); production smoke HTTP 200 with Orvyneloa content.
 - `pnpm lint` / `pnpm typecheck` / `pnpm format:check` — exit 0.
 - `pnpm test` — 11/11 unit tests passed.
 - `pnpm test:e2e` — 1/1 Chromium smoke passed.

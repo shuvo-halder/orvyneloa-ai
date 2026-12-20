@@ -1,4 +1,4 @@
-# ModelNest — Product Requirements Document
+# Orvyneloa — Product Requirements Document
 
 - Document status: Phase 00 baseline
 - Version: `0.1.0-alpha`
@@ -9,9 +9,9 @@
 
 ## 1. Product Summary
 
-ModelNest is a self-hosted, single-user, multi-model AI chat application. It provides a unified conversational workspace for authorized external cloud AI providers while keeping conversations, settings, model metadata, and usage evidence in the user's own PostgreSQL database.
+Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It provides a unified conversational workspace for authorized external cloud AI providers while keeping conversations, settings, model metadata, and usage evidence in the user's own PostgreSQL database.
 
-The application runs on a small Linux VPS. It does not host or execute AI models and does not require a GPU. The coding agent used to build ModelNest is not a runtime inference provider.
+The application runs on a small Linux VPS. It does not host or execute AI models and does not require a GPU. The coding agent used to build Orvyneloa is not a runtime inference provider.
 
 Tagline: **All your AI models. One workspace.**
 

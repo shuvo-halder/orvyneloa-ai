@@ -127,7 +127,7 @@ See `docs/PROVIDERS.md` and `docs/SECURITY.md`.
 
 ## Production Deployment (Target)
 
-Docker Compose with `modelnest-app`, `modelnest-db`, and `modelnest-nginx` where a dedicated reverse proxy is required. PostgreSQL stays on a private Docker network with no public port. Production deployment is Phase 07 work — see `docs/DEPLOYMENT.md`. No deployment has been performed yet.
+Docker Compose with `orvyneloa-app`, `orvyneloa-db`, and `orvyneloa-nginx` where a dedicated reverse proxy is required. PostgreSQL stays on a private Docker network with no public port. Production deployment is Phase 07 work — see `docs/DEPLOYMENT.md`. No deployment has been performed yet.
 
 ## Documentation Index
 

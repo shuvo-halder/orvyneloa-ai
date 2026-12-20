@@ -5,8 +5,8 @@ import { parseServerEnv } from "@/lib/validation/env";
 const validProduction = {
   NODE_ENV: "production",
   BETTER_AUTH_SECRET: "x".repeat(48),
-  BETTER_AUTH_URL: "https://modelnest.example.org",
-  DATABASE_URL: "postgresql://user:pass@db:5432/modelnest",
+  BETTER_AUTH_URL: "https://orvyneloa.example.org",
+  DATABASE_URL: "postgresql://user:pass@db:5432/orvyneloa",
   SESSION_COOKIE_SECURE: "true",
 } as const;
 
@@ -68,7 +68,7 @@ describe("parseServerEnv", () => {
   it("accepts a complete valid production configuration", () => {
     const env = parseServerEnv({ ...validProduction });
 
-    expect(env.BETTER_AUTH_URL).toBe("https://modelnest.example.org");
+    expect(env.BETTER_AUTH_URL).toBe("https://orvyneloa.example.org");
     expect(env.SESSION_COOKIE_SECURE).toBe(true);
   });
 
@@ -76,8 +76,8 @@ describe("parseServerEnv", () => {
     expect(() =>
       parseServerEnv({
         NODE_ENV: "production",
-        BETTER_AUTH_URL: "https://modelnest.example.org",
-        DATABASE_URL: "postgresql://user:pass@db:5432/modelnest",
+        BETTER_AUTH_URL: "https://orvyneloa.example.org",
+        DATABASE_URL: "postgresql://user:pass@db:5432/orvyneloa",
         SESSION_COOKIE_SECURE: "true",
       }),
     ).toThrow(/BETTER_AUTH_SECRET/);

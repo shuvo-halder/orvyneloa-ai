@@ -1,4 +1,4 @@
-# ModelNest — Authoritative Task Inventory
+# Orvyneloa — Authoritative Task Inventory
 
 - Version: `0.1.0-alpha`
 - Last updated: 2026-12-09
@@ -234,7 +234,7 @@ Rules:
 - **Status:** DONE
 - **Description:** Activate pinned pnpm through Corepack, scaffold Next.js App Router with TypeScript, and establish the base package scripts. Initialize Git only if separately authorized.
 - **Acceptance criteria:** `package.json`, lockfile, Next.js app, and pnpm version are pinned and recorded; app starts; Git state is honestly reported.
-- **Verification evidence:** pnpm 12.28.0 pinned via `packageManager` and lockfile (Corepack 0.34.2 cannot shim pnpm 12, so the verified pnpm.mjs entrypoint was used locally; fresh machines with current Corepack use the pinned field). Next.js 16.5.1 + React 19.3.1 installed. `pnpm build` passed (Next.js 16.5.1 Turbopack, TypeScript finished, 3 static pages). Production server smoke: HTTP 200 containing "ModelNest". Dev server became Ready; first request timed out during initial compile within the 20s test window, recorded honestly — production start then passed. Git already existed (`master`, commit `f018875`, clean) and was not modified or committed to.
+- **Verification evidence:** pnpm 12.28.0 pinned via `packageManager` and lockfile (Corepack 0.34.2 cannot shim pnpm 12, so the verified pnpm.mjs entrypoint was used locally; fresh machines with current Corepack use the pinned field). Next.js 16.5.1 + React 19.3.1 installed. `pnpm build` passed (Next.js 16.5.1 Turbopack, TypeScript finished, 3 static pages). Production server smoke: HTTP 200 containing "Orvyneloa". Dev server became Ready; first request timed out during initial compile within the 20s test window, recorded honestly — production start then passed. Git already existed (`master`, commit `f018875`, clean) and was not modified or committed to.
 - **Related files:** `package.json`, `pnpm-lock.yaml`, `src/app/`, `AGENTS.md`
 
 ## MN-P01-002 — Configure Strict TypeScript, Lint, and Formatting
@@ -289,7 +289,7 @@ Rules:
 - **Status:** DONE
 - **Description:** Configure Playwright with a reproducible base URL and test environment.
 - **Acceptance criteria:** Harness installs/runs a smoke test; failures are not suppressed; CI/browser setup documented.
-- **Verification evidence:** `@playwright/test` 1.65.2 installed; Chromium browser downloaded via `pnpm exec playwright install chromium` (also exposed as `pnpm test:e2e:install`). `playwright.config.ts` uses base URL `http://localhost:3100`, a `webServer` running `pnpm dev --port 3100`, CI-strict settings (`forbidOnly`, retries, github reporter), and a single Desktop Chrome/Chromium project for the foundation stage. Smoke test `tests/e2e/home.spec.ts` asserts the ModelNest heading, tagline, and disabled New-chat button. Actual run: `pnpm test:e2e` → 1 passed (slow, ~2.4m wall clock due to first dev-compile; test itself 19.6s). Unit tests (9), lint, and typecheck also pass. Failures are not suppressed in configuration.
+- **Verification evidence:** `@playwright/test` 1.65.2 installed; Chromium browser downloaded via `pnpm exec playwright install chromium` (also exposed as `pnpm test:e2e:install`). `playwright.config.ts` uses base URL `http://localhost:3100`, a `webServer` running `pnpm dev --port 3100`, CI-strict settings (`forbidOnly`, retries, github reporter), and a single Desktop Chrome/Chromium project for the foundation stage. Smoke test `tests/e2e/home.spec.ts` asserts the Orvyneloa heading, tagline, and disabled New-chat button. Actual run: `pnpm test:e2e` → 1 passed (slow, ~2.4m wall clock due to first dev-compile; test itself 19.6s). Unit tests (9), lint, and typecheck also pass. Failures are not suppressed in configuration.
 - **Related files:** Playwright config, `tests/e2e/`, `package.json`
 
 ## MN-P01-007 — Configure PostgreSQL, Drizzle, and Initial Migrations
@@ -311,7 +311,7 @@ Rules:
 - **Status:** BLOCKED
 - **Description:** Create development Docker Compose for app/PostgreSQL, add `.gitignore`/`.dockerignore`, and run foundation checks.
 - **Acceptance criteria:** `docker compose config` validates; app/database start where Docker exists; all foundation checks are recorded; unavailable checks are stated honestly.
-- **Verification evidence:** Implemented: development `docker-compose.yml` (`modelnest-db` PostgreSQL 16-alpine with named volume, healthcheck, localhost-only `127.0.0.1:5433` port, private network; `modelnest-app` Node 24-alpine dev server), `.dockerignore`, and `.gitignore` completed (including `*.tsbuildinfo`/`next-env.d.ts`). Production Dockerfile remains MN-P07-004 by design. NOT verified: `docker compose config` and container startup — Docker/Compose are not installed in this environment (`docker --version` → command not found, KI-002). Foundation checks that could run locally all pass: lint 0, typecheck 0, unit tests 11/11, format check 0, build previously passed, `drizzle-kit check` 0. To unblock: install Docker, run `docker compose config` and `docker compose up`, and record the result.
+- **Verification evidence:** Implemented: development `docker-compose.yml` (`orvyneloa-db` PostgreSQL 16-alpine with named volume, healthcheck, localhost-only `127.0.0.1:5433` port, private network; `orvyneloa-app` Node 24-alpine dev server), `.dockerignore`, and `.gitignore` completed (including `*.tsbuildinfo`/`next-env.d.ts`). Production Dockerfile remains MN-P07-004 by design. NOT verified: `docker compose config` and container startup — Docker/Compose are not installed in this environment (`docker --version` → command not found, KI-002). Foundation checks that could run locally all pass: lint 0, typecheck 0, unit tests 11/11, format check 0, build previously passed, `drizzle-kit check` 0. To unblock: install Docker, run `docker compose config` and `docker compose up`, and record the result.
 - **Related files:** `docker-compose.yml`, `Dockerfile`, `.dockerignore`, `.gitignore`
 
 ---
@@ -495,7 +495,7 @@ Rules:
 - **Status:** REVIEW
 - **Description:** Create a development-only deterministic mock path that persists a user and assistant message so the UI works before the full gateway.
 - **Acceptance criteria:** Clearly labeled mock data; no external provider; messages persist; temporary path is documented for replacement in Phase 04.
-- **Verification evidence:** Phase 03 workspace runs entirely on the mock path (ADR-019): `useMockStore` (external-store over localStorage key `modelnest.mock.v1`, cross-tab `storage` sync) + deterministic seed conversations + `ChatWorkspace` send → chunked mock streaming (stop preserves partial content as `cancelled`). Mock labeling is visible in the sidebar footer, workspace banner, seed content, and this task record; no network/provider call is made. Persistence verified by pure round-trip tests including a simulated reload (serialize → parse restores both messages and parent linkage) in `tests/unit/chat-store.test.ts`; lint/typecheck exit 0 and 55 unit tests pass. Phase 04 must replace/harden this path with the server gateway + PostgreSQL (MN-P04-006) and remove the mock store from the chat route.
+- **Verification evidence:** Phase 03 workspace runs entirely on the mock path (ADR-019): `useMockStore` (external-store over localStorage key `orvyneloa.mock.v1`, cross-tab `storage` sync) + deterministic seed conversations + `ChatWorkspace` send → chunked mock streaming (stop preserves partial content as `cancelled`). Mock labeling is visible in the sidebar footer, workspace banner, seed content, and this task record; no network/provider call is made. Persistence verified by pure round-trip tests including a simulated reload (serialize → parse restores both messages and parent linkage) in `tests/unit/chat-store.test.ts`; lint/typecheck exit 0 and 55 unit tests pass. Phase 04 must replace/harden this path with the server gateway + PostgreSQL (MN-P04-006) and remove the mock store from the chat route.
 - **Related files:** mock chat route/service, chat components, ADR-019
 
 ## MN-P03-008 — Chat Workspace E2E and Phase Gate
@@ -982,7 +982,7 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 - **Depends on:** New infrastructure decision
 - **Status:** DEFERRED
 - **Description:** Run local inference, model weights, or GPU workloads.
-- **Acceptance criteria:** Not applicable until approval; ModelNest remains cloud-inference-only in the MVP.
+- **Acceptance criteria:** Not applicable until approval; Orvyneloa remains cloud-inference-only in the MVP.
 - **Verification evidence:** None — deferred by `PRD.md`.
 - **Related files:** `docs/PRD.md`, `docs/ARCHITECTURE.md`
 

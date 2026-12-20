@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/lib/theme/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "ModelNest",
+  title: "Orvyneloa",
   description: "All your AI models. One workspace.",
 };
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
  * theme before first paint so dark-mode users never see a light
  * flash. Mirrors lib/theme/theme-provider storage semantics.
  */
-const themeBootstrapScript = `(function(){try{var t=localStorage.getItem("modelnest-theme");var d=t==="dark"||((t==="system"||!t)&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
+const themeBootstrapScript = `(function(){try{var t=localStorage.getItem("orvyneloa-theme");var d=t==="dark"||((t==="system"||!t)&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

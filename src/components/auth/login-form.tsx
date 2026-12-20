@@ -81,7 +81,7 @@ export function LoginForm() {
       </Button>
 
       <p className="text-xs text-muted-foreground">
-        ModelNest is a private, single-user workspace. Registration is disabled.
+        Orvyneloa is a private, single-user workspace. Registration is disabled.
       </p>
     </form>
   );

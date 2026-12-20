@@ -13,7 +13,7 @@ export default async function ChatPage({
   const { conversationId } = await params;
 
   return (
-    <WorkspaceShell activeConversationId={conversationId} headerTitle="ModelNest chat">
+    <WorkspaceShell activeConversationId={conversationId} headerTitle="Orvyneloa chat">
       <ChatWorkspace conversationId={conversationId} />
     </WorkspaceShell>
   );

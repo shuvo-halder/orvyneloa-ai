@@ -13,8 +13,8 @@ import {
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
-const STORAGE_KEY = "modelnest-theme";
-const CHANGE_EVENT = "modelnest-theme-change";
+const STORAGE_KEY = "orvyneloa-theme";
+const CHANGE_EVENT = "orvyneloa-theme-change";
 
 interface ThemeContextValue {
   theme: ThemePreference;

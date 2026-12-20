@@ -37,7 +37,7 @@ export function Composer({
   onStop,
   disabled = false,
   disabledReason,
-  placeholder = "Message ModelNest…",
+  placeholder = "Message Orvyneloa…",
 }: ComposerProps) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);

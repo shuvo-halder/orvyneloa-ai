@@ -7,7 +7,7 @@ describe("betterAuth configuration (MN-P02-001)", () => {
   });
 
   it("disables public sign-up and uses UUID ids", async () => {
-    process.env.DATABASE_URL ??= "postgresql://user:pass@localhost:5432/modelnest";
+    process.env.DATABASE_URL ??= "postgresql://user:pass@localhost:5432/orvyneloa";
     process.env.BETTER_AUTH_SECRET ??= "test-only-secret-value-for-unit-tests-0000";
     // Deterministic env for the issue #22 wiring assertions.
     process.env.SESSION_TTL_DAYS = "7";

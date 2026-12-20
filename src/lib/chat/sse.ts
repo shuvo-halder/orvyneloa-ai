@@ -133,7 +133,7 @@ export interface ModelSelection {
   modelKey?: string;
 }
 
-export const MODEL_SELECTION_STORAGE_KEY = "modelnest.modelSelection";
+export const MODEL_SELECTION_STORAGE_KEY = "orvyneloa.modelSelection";
 
 export function parseModelSelection(raw: string | null): ModelSelection {
   if (!raw) return { mode: "manual", providerSlug: "mock", modelKey: "mock-fast" };

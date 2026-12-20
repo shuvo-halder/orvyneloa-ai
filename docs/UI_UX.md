@@ -1,4 +1,4 @@
-# ModelNest — UI/UX Design System
+# Orvyneloa — UI/UX Design System
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09
@@ -6,7 +6,7 @@
 
 ## 1. Experience Goals
 
-ModelNest should feel like a focused, premium AI workspace:
+Orvyneloa should feel like a focused, premium AI workspace:
 
 - Calm and uncluttered.
 - Fast to scan and navigate.

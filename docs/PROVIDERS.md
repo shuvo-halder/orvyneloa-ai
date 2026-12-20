@@ -1,4 +1,4 @@
-# ModelNest — Provider Verification and Configuration
+# Orvyneloa — Provider Verification and Configuration
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09
@@ -6,7 +6,7 @@
 
 ## 1. Policy Summary
 
-- ModelNest is provider-independent.
+- Orvyneloa is provider-independent.
 - External providers are **disabled by default**.
 - No external provider or model is considered verified at Phase 00.
 - The deterministic mock provider is the only provider planned for initial development and tests.

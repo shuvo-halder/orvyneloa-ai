@@ -1,4 +1,4 @@
-# ModelNest — development stack (MN-P01-008)
+# Orvyneloa — development stack (MN-P01-008)
 #
 # This file is the DEVELOPMENT compose file. The production stack
 # (multi-stage Dockerfile, Nginx, hardening) is Phase 07 (MN-P07-004/005).
@@ -11,31 +11,31 @@
 # NOTE: this file has not yet been validated with `docker compose config`
 # because Docker is unavailable in the current environment (KI-002).
 
-name: modelnest-dev
+name: orvyneloa-dev
 
 services:
-  modelnest-db:
+  orvyneloa-db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-modelnest}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-modelnest_dev_password}
-      POSTGRES_DB: ${POSTGRES_DB:-modelnest}
+      POSTGRES_USER: ${POSTGRES_USER:-orvyneloa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orvyneloa_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-orvyneloa}
     ports:
       # Localhost-only for local tooling; must never be published publicly
       # in production (production uses a private network with no port).
       - "127.0.0.1:5433:5432"
     volumes:
-      - modelnest-db-data:/var/lib/postgresql/data
+      - orvyneloa-db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-modelnest} -d $${POSTGRES_DB:-modelnest}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-orvyneloa} -d $${POSTGRES_DB:-orvyneloa}"]
       interval: 5s
       timeout: 5s
       retries: 10
     restart: unless-stopped
     networks:
-      - modelnest-internal
+      - orvyneloa-internal
 
-  modelnest-app:
+  orvyneloa-app:
     image: node:24-alpine
     working_dir: /app
     command: >
@@ -45,7 +45,7 @@ services:
       && pnpm dev --hostname 0.0.0.0 --port 3000"
     environment:
       NODE_ENV: development
-      DATABASE_URL: postgresql://${POSTGRES_USER:-modelnest}:${POSTGRES_PASSWORD:-modelnest_dev_password}@modelnest-db:5432/${POSTGRES_DB:-modelnest}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-orvyneloa}:${POSTGRES_PASSWORD:-orvyneloa_dev_password}@orvyneloa-db:5432/${POSTGRES_DB:-orvyneloa}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       APP_URL: http://localhost:3000
       BETTER_AUTH_URL: http://localhost:3000
@@ -56,7 +56,7 @@ services:
       - ./:/app
       - /app/node_modules
     depends_on:
-      modelnest-db:
+      orvyneloa-db:
         condition: service_healthy
     # Issue #35: app readiness via GET /api/health (busybox wget is
     # present in node:24-alpine; non-2xx exits nonzero).
@@ -68,13 +68,13 @@ services:
       start_period: 30s
     restart: unless-stopped
     networks:
-      - modelnest-internal
+      - orvyneloa-internal
 
 volumes:
-  modelnest-db-data:
-    name: modelnest-db-data
+  orvyneloa-db-data:
+    name: orvyneloa-db-data
 
 networks:
-  modelnest-internal:
-    name: modelnest-internal
+  orvyneloa-internal:
+    name: orvyneloa-internal
     driver: bridge

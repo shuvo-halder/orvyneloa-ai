@@ -2,7 +2,7 @@
  * Origin validation for custom state-changing API routes (MN-P02-004).
  *
  * Better Auth routes enforce their own trusted-origin rules. Custom
- * ModelNest mutations additionally call `isTrustedOrigin` so a
+ * Orvyneloa mutations additionally call `isTrustedOrigin` so a
  * cross-site request carrying the session cookie is rejected even if
  * it reaches a route handler. Pure functions — unit-tested without I/O.
  */

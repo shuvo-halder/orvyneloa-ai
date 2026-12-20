@@ -1,5 +1,5 @@
 /**
- * Provision the single ModelNest administrator.
+ * Provision the single Orvyneloa administrator.
  *
  * Usage (Node >= 20.9 with built-in env files, or tsx):
  *   pnpm admin:provision
@@ -13,7 +13,7 @@ import { closeDb, getDb } from "@/lib/db/client";
 import { provisionAdministrator } from "@/lib/auth/provision";
 
 async function main(): Promise<void> {
-  const name = process.env.ADMIN_NAME ?? "ModelNest Admin";
+  const name = process.env.ADMIN_NAME ?? "Orvyneloa Admin";
   const email = process.env.ADMIN_EMAIL ?? "";
   const password = process.env.ADMIN_PASSWORD ?? "";
 

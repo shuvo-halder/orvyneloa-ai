@@ -331,7 +331,7 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
         onSend={handleSend}
         streaming={streamingId !== null}
         onStop={() => stopTimer("cancelled")}
-        placeholder="Message ModelNest (mock)…"
+        placeholder="Message Orvyneloa (mock)…"
       />
     </div>
   );

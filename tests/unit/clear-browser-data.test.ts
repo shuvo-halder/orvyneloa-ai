@@ -23,9 +23,9 @@ describe("clearBrowserMockData (issue #30)", () => {
     clearBrowserMockData();
 
     expect(removed).toEqual([...BROWSER_MOCK_STORAGE_KEYS]);
-    expect(removed).toContain("modelnest.mock.v1");
-    expect(removed).toContain("modelnest.modelSelection");
-    expect(removed).toContain("modelnest-theme");
+    expect(removed).toContain("orvyneloa.mock.v1");
+    expect(removed).toContain("orvyneloa.modelSelection");
+    expect(removed).toContain("orvyneloa-theme");
   });
 
   it("swallows storage errors and is a no-op without window", () => {

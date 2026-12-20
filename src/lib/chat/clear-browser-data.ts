@@ -8,9 +8,9 @@
  * browser. Safe to call in any environment (no-op without window).
  */
 export const BROWSER_MOCK_STORAGE_KEYS = [
-  "modelnest.mock.v1",
-  "modelnest.modelSelection",
-  "modelnest-theme",
+  "orvyneloa.mock.v1",
+  "orvyneloa.modelSelection",
+  "orvyneloa-theme",
 ] as const;
 
 export function clearBrowserMockData(): void {

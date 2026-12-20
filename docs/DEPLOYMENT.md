@@ -1,4 +1,4 @@
-# ModelNest — Deployment Guide
+# Orvyneloa — Deployment Guide
 
 - Status: Phase 00 target design; not yet implemented or deployed
 - Last updated: 2026-12-09
@@ -12,9 +12,9 @@
 - Docker Engine and Docker Compose.
 - Approximately 2–4 GB RAM planning assumption without local inference; verify in Phase 07.
 - Services:
-  - `modelnest-app`
-  - `modelnest-db`
-  - `modelnest-nginx` when a dedicated reverse proxy is required.
+  - `orvyneloa-app`
+  - `orvyneloa-db`
+  - `orvyneloa-nginx` when a dedicated reverse proxy is required.
 - PostgreSQL persistent volume.
 - Private Docker network.
 - HTTPS at the edge.
@@ -89,7 +89,7 @@ These commands are not available at Phase 00.
 
 Planned services:
 
-### `modelnest-app`
+### `orvyneloa-app`
 
 - Multi-stage production image.
 - Next.js standalone output where supported.
@@ -105,7 +105,7 @@ Planned services:
 - Resource limits to be verified.
 - Migrations not run automatically on every start; use a controlled one-shot command.
 
-### `modelnest-db`
+### `orvyneloa-db`
 
 - PostgreSQL supported stable major version, pinned image.
 - Named persistent volume.
@@ -118,11 +118,11 @@ Planned services:
 - Conservative memory settings for small VPS.
 - Backup access through `docker compose exec` or controlled scripts.
 
-### `modelnest-nginx`
+### `orvyneloa-nginx`
 
 - Public ports 80/443 when used as the edge.
 - HTTPS certificates.
-- Reverse proxy to `modelnest-app`.
+- Reverse proxy to `orvyneloa-app`.
 - SSE settings:
   - `proxy_buffering off`.
   - Appropriate read timeout.
@@ -192,7 +192,7 @@ Streaming will fail or appear delayed if buffered. Required behavior:
 
 ```nginx
 location /api/chat {
-    proxy_pass http://modelnest-app:3000;
+    proxy_pass http://orvyneloa-app:3000;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
@@ -218,7 +218,7 @@ Final configuration will be implemented and tested in Phase 07. Exact timeout va
 
 Plan:
 
-- `pg_dump` custom format from `modelnest-db`.
+- `pg_dump` custom format from `orvyneloa-db`.
 - Store outside the database volume.
 - Restrict access; optionally encrypt at rest.
 - Retention default 14 days, configurable.

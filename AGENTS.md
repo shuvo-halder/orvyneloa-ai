@@ -1,6 +1,6 @@
-# AGENTS.md — ModelNest Persistent Agent Instructions
+# AGENTS.md — Orvyneloa Persistent Agent Instructions
 
-ModelNest is a self-hosted, single-user, multi-model AI chat application. It is a lightweight modular monolith built with Next.js, TypeScript, PostgreSQL, Drizzle ORM, Better Auth, Tailwind CSS, shadcn/ui, and the Vercel AI SDK. It uses external cloud AI APIs only; it does not run local inference.
+Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It is a lightweight modular monolith built with Next.js, TypeScript, PostgreSQL, Drizzle ORM, Better Auth, Tailwind CSS, shadcn/ui, and the Vercel AI SDK. It uses external cloud AI APIs only; it does not run local inference.
 
 This file is the concise operating contract for every AI coding agent. Detailed requirements live in `docs/`; do not duplicate them here.
 
@@ -8,7 +8,7 @@ This file is the concise operating contract for every AI coding agent. Detailed 
 
 - Version: `0.1.0-alpha`
 - Phase: Phase 06 — Settings and Usage (code-first per ADR-021; MN-P06-001…006 REVIEW). MN-P05-001…008 REVIEW, MN-P04-001…009 REVIEW, MN-P03-001…008 REVIEW, MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
-- Application implementation: foundation + Phase 02 auth/persistence + Phase 03 chat workspace UI + Phase 04 AI gateway + Phase 05 context/advanced chat (budgeting/truncation notices/reset, opt-in local summarization, branching/edit/regenerate, Markdown/JSON export, retry policy/recovery-on-read) + Phase 06 settings/usage (full settings persistence/API/UI, provider/model management with consent and pricing verification, prompt/limit controls, usage overview, data export/deletion). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021). Public project name is Orvyneloa (README/GitHub); internal codename ModelNest remains in code/docs pending a full-rename decision.
+- Application implementation: foundation + Phase 02 auth/persistence + Phase 03 chat workspace UI + Phase 04 AI gateway + Phase 05 context/advanced chat (budgeting/truncation notices/reset, opt-in local summarization, branching/edit/regenerate, Markdown/JSON export, retry policy/recovery-on-read) + Phase 06 settings/usage (full settings persistence/API/UI, provider/model management with consent and pricing verification, prompt/limit controls, usage overview, data export/deletion). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021). The project was renamed from the original codename to Orvyneloa everywhere (public name, code, docs, Docker/env, UI strings, storage keys) in issue #34; historical session-log entries retain the old name.
 - Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE).
 - Git: `master` contains merged Phases 00–03 + Orvyneloa README (`7656e04`, pushed); active branch `feat/phase-06-settings-usage` with per-task commits. Do not push or merge without owner instruction (phase-complete push is the current instruction).
 - Read `node_modules/next/dist/docs/` before writing Next.js code; this Next.js version (16.5.1) has breaking changes from older versions.
@@ -126,7 +126,7 @@ Do not claim a command exists or passed unless it was actually executed.
 - Never silently route to a paid model or silently downgrade capabilities.
 - Do not automatically restart a partially streamed response through another provider.
 - Do not perform destructive database, backup, or production operations without explicit approval.
-- Do not describe ModelNest as offline or fully private: selected context is sent to external providers when configured.
+- Do not describe Orvyneloa as offline or fully private: selected context is sent to external providers when configured.
 
 ## Documentation Update Requirements
 

@@ -1,4 +1,4 @@
-# ModelNest — Testing Strategy and Evidence
+# Orvyneloa — Testing Strategy and Evidence
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09
@@ -366,7 +366,7 @@ Environment: Windows 10 (10.0.19045), Node v24.11.1, pnpm 12.28.0 (via direct `p
 |---|---|---|
 | `pnpm add next@16.5.1 react@19.3.1 react-dom@19.3.1`, types + TS 7.0.2 | MN-P01-001 | Installed; lockfile written |
 | `pnpm build` | MN-P01-001/002/003 | Passed (Next.js 16.5.1 Turbopack; 3 static pages) |
-| Production server smoke (`pnpm start --port 3100`) | MN-P01-001 | HTTP 200, content contains "ModelNest" |
+| Production server smoke (`pnpm start --port 3100`) | MN-P01-001 | HTTP 200, content contains "Orvyneloa" |
 | Dev server first-request probe | MN-P01-001 | Server Ready in 8.8s; first request timed out at 20s during initial compile (honest partial result) |
 | `pnpm lint` | MN-P01-002/003/004/005/006/007 | Exit 0 (flat config: core-web-vitals + typescript + prettier) |
 | `pnpm typecheck` (`tsc --noEmit`, TS 7.0.2) | MN-P01-002+ | Exit 0 |

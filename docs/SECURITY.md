@@ -1,4 +1,4 @@
-# ModelNest — Security and Privacy Model
+# Orvyneloa — Security and Privacy Model
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09
@@ -262,7 +262,7 @@ CSP must not break Next.js hydration, Shiki, or authentication flows. Test befor
 
 ## 19. Privacy Disclosure and Limitations
 
-ModelNest is self-hosted but **not fully private or offline** when external providers are enabled:
+Orvyneloa is self-hosted but **not fully private or offline** when external providers are enabled:
 
 - The selected active-branch context is sent to the active provider.
 - Provider retention, training, logging, and jurisdiction policies apply.

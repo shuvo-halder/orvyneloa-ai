@@ -5,12 +5,12 @@ import { normalizeAdminEmail, validateAdminInput } from "@/lib/auth/provision";
 describe("validateAdminInput (MN-P02-002)", () => {
   it("normalizes name and email", () => {
     const validated = validateAdminInput({
-      name: "  ModelNest Admin  ",
+      name: "  Orvyneloa Admin  ",
       email: "  ADMIN@Example.COM ",
       password: "a-very-long-password",
     });
 
-    expect(validated.name).toBe("ModelNest Admin");
+    expect(validated.name).toBe("Orvyneloa Admin");
     expect(validated.email).toBe("admin@example.com");
   });
 

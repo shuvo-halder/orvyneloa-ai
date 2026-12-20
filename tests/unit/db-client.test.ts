@@ -9,7 +9,7 @@ describe("checkDatabaseConnection", () => {
 
   it("returns false for an unreachable database instead of throwing", async () => {
     const result = await checkDatabaseConnection(
-      "postgresql://user:pass@127.0.0.1:59999/modelnest_test",
+      "postgresql://user:pass@127.0.0.1:59999/orvyneloa_test",
     );
 
     expect(result).toBe(false);

@@ -30,7 +30,7 @@ export function ModelSelector() {
   useEffect(() => {
     queueMicrotask(() => {
       try {
-        setSelection(parseModelSelection(window.localStorage.getItem("modelnest.modelSelection")));
+        setSelection(parseModelSelection(window.localStorage.getItem("orvyneloa.modelSelection")));
       } catch {
         // Keep the mock default.
       }

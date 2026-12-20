@@ -18,7 +18,7 @@ describe("GET /api/health (issue #35)", () => {
   const originalDatabaseUrl = process.env.DATABASE_URL;
 
   beforeEach(() => {
-    process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/modelnest";
+    process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/orvyneloa";
   });
 
   afterEach(() => {

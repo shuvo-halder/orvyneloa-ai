@@ -377,6 +377,55 @@ Final re-validation highlights:
 - Live DB verification backlog unchanged (MN-P01-007/008, MN-P02-008/009 BLOCKED; Phases 02–06 REVIEW).
 - Owner merges `feat/phase-06-settings-usage` into `master` later. Preserve untracked `docs/gpt-plan.md`.
 
+---
+
+## Session 2026-12-20 — Post-Review Issue Fixes #6–#39 + Full Rename (#34)
+
+- **Date/time:** 2026-12-20 UTC
+- **Agent/model:** OpenCode coding agent using Muse Ember 1.1 Free
+- **Work:** All 34 review-audit GitHub issues (#6–#39) addressed on
+  per-issue fix branches, each merged fast-forward into `master`
+  and pushed after lint/typecheck/build/test verification:
+  #6 active-leaf (`9d640dd`), P1 batch #7/#8/#9/#10/#11/#36
+  (`fix/p1-issues`), #12 login rate limiting (`bdaa91b`), #25 atomic
+  transitions (`02605c6`), #16 sidebar API (`15b6d89`), #13 page
+  guards (`df4623c`), #17 temp-ID remap (`7f80e8b`), #14 delete
+  re-auth (`1cac88c`), #18 branch tip (`16517a0`), #19 shared SSE
+  reader (`40d0fd1`), #15 origin/media-type (`6ae2611`), #20 finish
+  reasons (`3b336bb`), #23 rate-limit cleanup (`9efffcc`), #21 usage
+  SQL aggregation (`b1e142e`), #24 protocol-relative URLs
+  (`7528ed8`), #22 env/settings wiring (`50478cd`), #35 `/api/health`
+  (`643e12a`), #37 chat rate limit in SSE helper (`6247724`), #27
+  runner iterator cleanup (`84af9af`), #28 regenerate/policy
+  (`e6bbb2b`), #29 stuck streaming (`b3655fd`), #32 provider fetch
+  SSRF guard (`1b26635`), #31 export rate-limit/streaming
+  (`5af1490`), #26 mock pricing (`12117a5`), #30 settings UX
+  (`46192fb`), #39 fallback consent + audit (`3636035`), #38 a11y
+  bundle (`2494769`), #33 partial E2E session-guard spec
+  (`6d1d603`; DB-backed remainder stays open as MN-P07-003), and
+  #34 full rename ModelNest → Orvyneloa (owner-approved option a;
+  this commit). Historical entries above intentionally retain the
+  old codename.
+
+### Tests Executed (actual results, latest gates)
+
+- `pnpm lint` exit 0; `pnpm typecheck` exit 0.
+- `pnpm test` — 209/209 passed. `pnpm test:integration` — skipped
+  without a database (ADR-021). `pnpm build` — passed.
+  `pnpm test:e2e` — 4/4 passed (incl. the new session-guard spec).
+- Migration `0007` (free-only audit column) generated but NOT
+  executed anywhere (no database on the dev machine); compose
+  config/startup likewise not executed (no Docker, KI-002).
+
+### Remaining Work
+
+- Issue #33 remainder: DB-backed authenticated E2E = MN-P07-003
+  (Phase 07) once a test database exists.
+- Phase 07 production readiness (`MN-P07-001…`) — live gates need
+  Docker/PostgreSQL.
+- Untracked user files `docs/gpt-plan.md` and `docs/sdfghjk.txt`
+  preserved uncommitted throughout.
+
 
 
 

@@ -1,4 +1,4 @@
-# ModelNest — Database Design
+# Orvyneloa — Database Design
 
 - Status: Phase 00 baseline
 - Last updated: 2026-12-09
@@ -346,7 +346,7 @@ Keys may include HMAC-hashed IP and account identifiers. Raw IP addresses are mi
 - `theme`: `system`, `light`, `dark`
 - `usage_status`: `success`, `cancelled`, `interrupted`, `failed`
 
-Exact PostgreSQL enum names may be prefixed by the project (`modelnest_...`) if needed to avoid collisions.
+Exact PostgreSQL enum names may be prefixed by the project (`orvyneloa_...`) if needed to avoid collisions.
 
 ## 7. Deletion and Data Lifecycle
 

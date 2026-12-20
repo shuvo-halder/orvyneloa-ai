@@ -1,4 +1,4 @@
-# ModelNest — Implementation Plan
+# Orvyneloa — Implementation Plan
 
 - Status: Phase 00 baseline; Phase 00 documentation complete, approval pending
 - Version: `0.1.0-alpha`
@@ -8,7 +8,7 @@
 
 ## 1. Delivery Strategy
 
-Build ModelNest incrementally as a lightweight modular monolith:
+Build Orvyneloa incrementally as a lightweight modular monolith:
 
 - Documentation first.
 - One small verifiable task at a time.

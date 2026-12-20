@@ -28,7 +28,7 @@ export interface MockState {
   conversations: MockConversation[];
 }
 
-export const MOCK_STORAGE_KEY = "modelnest.mock.v1";
+export const MOCK_STORAGE_KEY = "orvyneloa.mock.v1";
 
 export const MOCK_MODELS = [
   {
@@ -58,7 +58,7 @@ export function createSeedState(now: number = Date.now()): MockState {
     conversations: [
       {
         id: welcomeId,
-        title: "Welcome to ModelNest",
+        title: "Welcome to Orvyneloa",
         selectedModelId: "mock-fast",
         systemPrompt: null,
         activeLeafId: `${welcomeId}-m2`,
@@ -72,7 +72,7 @@ export function createSeedState(now: number = Date.now()): MockState {
             id: `${welcomeId}-m1`,
             parentId: null,
             role: "user",
-            content: "What can ModelNest do?",
+            content: "What can Orvyneloa do?",
             status: "completed",
             providerSlug: null,
             modelKey: null,
