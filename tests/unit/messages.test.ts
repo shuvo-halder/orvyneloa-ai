@@ -5,6 +5,7 @@ import {
   canTransitionMessageStatus,
   isTerminalMessageStatus,
   isUniqueViolationError,
+  mapMessagePathRow,
   serializeMessage,
 } from "@/lib/db/repositories/messages";
 import { createUserMessageSchema, listMessagesQuerySchema } from "@/lib/validation/messages";
@@ -135,5 +136,25 @@ describe("stale active-assistant reconciliation (issue #51)", () => {
     expect(staleReconcileTargetStatus("streaming")).toBe("interrupted");
     expect(staleReconcileTargetStatus("pending")).toBe("failed");
     expect(staleReconcileTargetStatus("completed")).toBeNull();
+  });
+});
+
+describe("mapMessagePathRow (issue #64)", () => {
+  it("maps raw CTE rows to MessageRow with Date objects", () => {
+    const row = mapMessagePathRow({
+      id: UUID,
+      conversationId: UUID,
+      parentMessageId: null,
+      role: "user",
+      content: "hi",
+      status: "completed",
+      createdAt: "2026-12-23T00:00:00.000Z",
+      updatedAt: "2026-12-23T00:00:00.000Z",
+      completedAt: null,
+    });
+    expect(row.content).toBe("hi");
+    expect(row.createdAt).toBeInstanceOf(Date);
+    expect(row.completedAt).toBeNull();
+    expect(row.providerId).toBeNull();
   });
 });

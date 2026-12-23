@@ -82,11 +82,8 @@ export async function getEffectiveSettings(db: Db, userId: string): Promise<Effe
   return toEffectiveSettings(await getSettingsRow(db, userId));
 }
 
-export async function upsertSettings(
-  db: Db,
-  userId: string,
-  patch: SettingsPatch,
-): Promise<EffectiveSettings> {
+/** Build the column set for an upsert (issue #54: includes audit timestamps). */
+export function buildSettingsSet(patch: SettingsPatch): Partial<UserSettingsRow> {
   const set: Partial<UserSettingsRow> = {};
   if (patch.defaultProviderId !== undefined) set.defaultProviderId = patch.defaultProviderId;
   if (patch.defaultModelId !== undefined) set.defaultModelId = patch.defaultModelId;
@@ -99,6 +96,21 @@ export async function upsertSettings(
   if (patch.summarizationEnabled !== undefined) {
     set.summarizationEnabled = patch.summarizationEnabled;
   }
+  if (patch.fallbackConsentedAt !== undefined) {
+    set.fallbackConsentedAt = patch.fallbackConsentedAt;
+  }
+  if (patch.freeOnlyDisabledConfirmedAt !== undefined) {
+    set.freeOnlyDisabledConfirmedAt = patch.freeOnlyDisabledConfirmedAt;
+  }
+  return set;
+}
+
+export async function upsertSettings(
+  db: Db,
+  userId: string,
+  patch: SettingsPatch,
+): Promise<EffectiveSettings> {
+  const set = buildSettingsSet(patch);
 
   const [row] = await db
     .insert(userSettings)

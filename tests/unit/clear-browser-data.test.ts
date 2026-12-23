@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BROWSER_MOCK_STORAGE_KEYS, clearBrowserMockData } from "@/lib/chat/clear-browser-data";
+import {
+  BROWSER_MOCK_STORAGE_KEYS,
+  CLEAR_MOCK_DATA_EVENT,
+  clearBrowserMockData,
+} from "@/lib/chat/clear-browser-data";
 
 describe("clearBrowserMockData (issue #30)", () => {
   const originalWindow = globalThis.window;
@@ -40,5 +44,21 @@ describe("clearBrowserMockData (issue #30)", () => {
 
     globalThis.window = undefined as unknown as Window & typeof globalThis;
     expect(() => clearBrowserMockData()).not.toThrow();
+  });
+});
+
+describe("clearBrowserMockData same-tab reset signal (issue #60)", () => {
+  it("dispatches the clear event after removing keys", () => {
+    const dispatched: string[] = [];
+    globalThis.window = {
+      localStorage: { removeItem: () => undefined },
+      dispatchEvent: (event: Event) => {
+        dispatched.push(event.type);
+        return true;
+      },
+    } as unknown as Window & typeof globalThis;
+    clearBrowserMockData();
+    expect(dispatched).toEqual([CLEAR_MOCK_DATA_EVENT]);
+    globalThis.window = undefined as unknown as Window & typeof globalThis;
   });
 });

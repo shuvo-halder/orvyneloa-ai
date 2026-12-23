@@ -51,6 +51,16 @@ interface ApiConversation {
   updatedAt: string;
 }
 
+/** Issue #63: broadcast so every mounted Sidebar prepends the new chat. */
+export const CONVERSATION_CREATED_EVENT = "orvyneloa:conversation-created";
+
+export function prependConversation(
+  current: MockConversation[],
+  created: MockConversation,
+): MockConversation[] {
+  return [created, ...current.filter((c) => c.id !== created.id)];
+}
+
 function apiToSidebarConversation(item: ApiConversation): MockConversation {
   return {
     id: item.id,
@@ -169,6 +179,20 @@ export function Sidebar({
     return () => window.clearTimeout(timer);
   }, [query, showArchived, mode, loadApi]);
 
+  // Issue #63: Ctrl+Shift+O (workspace-shell) creates via API too —
+  // prepend its conversation here so it appears immediately.
+  useEffect(() => {
+    function onCreated(event: Event) {
+      const created = (event as CustomEvent<ApiConversation>).detail;
+      if (!created?.id) return;
+      setApiConversations((current) =>
+        prependConversation(current, apiToSidebarConversation(created)),
+      );
+    }
+    window.addEventListener(CONVERSATION_CREATED_EVENT, onCreated);
+    return () => window.removeEventListener(CONVERSATION_CREATED_EVENT, onCreated);
+  }, []);
+
   const sourceConversations = mode === "api" ? apiConversations : state.conversations;
 
   const groups = useMemo(
@@ -205,6 +229,11 @@ export function Sidebar({
           });
           if (!response.ok) throw new Error("create failed");
           const created = (await response.json()) as ApiConversation;
+          // Issue #63: show it in the list immediately (also notifies
+          // the other mounted Sidebar instance).
+          window.dispatchEvent(
+            new CustomEvent(CONVERSATION_CREATED_EVENT, { detail: created }),
+          );
           router.push(`/c/${created.id}`);
         } catch {
           setApiError("Could not create a new conversation.");

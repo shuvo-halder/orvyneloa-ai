@@ -6,7 +6,7 @@ import { Menu, Monitor, Moon, PanelLeft, Sun, X } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ModelSelector } from "@/components/chat/model-selector";
-import { Sidebar } from "@/components/sidebar/sidebar";
+import { CONVERSATION_CREATED_EVENT, Sidebar } from "@/components/sidebar/sidebar";
 import { createMockConversation } from "@/lib/chat/mock-store";
 import { MockStoreProvider, useMockStore } from "@/lib/chat/use-mock-store";
 import { useTheme, type ThemePreference } from "@/lib/theme/theme-provider";
@@ -30,24 +30,35 @@ function ThemeToggleButton() {
   // Issue #30: persist through the settings API so the header toggle
   // and General settings share one server-side value (previously the
   // header wrote only localStorage and General overwrote it).
-  async function handleToggle() {
+  // Issue #65: sequence PATCHes so rapid clicks cannot settle the
+  // server on a stale value; roll back on HTTP/network failure.
+  const toggleSeqRef = useRef(0);
+  const toggleChainRef = useRef<Promise<void>>(Promise.resolve());
+
+  function handleToggle() {
+    const previous = theme;
     const value = next[theme];
+    const seq = ++toggleSeqRef.current;
     setTheme(value);
-    try {
-      await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme: value }),
-      });
-    } catch {
-      // Local choice still applies on this device.
-    }
+    toggleChainRef.current = toggleChainRef.current.then(async () => {
+      try {
+        const response = await fetch("/api/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ theme: value }),
+        });
+        if (!response.ok) throw new Error(`theme PATCH ${response.status}`);
+      } catch {
+        // Roll back only if no newer toggle superseded this one.
+        if (toggleSeqRef.current === seq) setTheme(previous);
+      }
+    });
   }
 
   return (
     <button
       type="button"
-      onClick={() => void handleToggle()}
+      onClick={handleToggle}
       aria-label={label}
       title={label}
       className="flex size-10 items-center justify-center rounded-md hover:bg-accent"
@@ -171,6 +182,9 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             });
             if (!response.ok) throw new Error("create failed");
             const created = (await response.json()) as { id: string };
+            window.dispatchEvent(
+              new CustomEvent(CONVERSATION_CREATED_EVENT, { detail: created }),
+            );
             router.push(`/c/${created.id}`);
             return;
           } catch {

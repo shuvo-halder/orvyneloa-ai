@@ -3,12 +3,14 @@ import { z } from "zod";
 import { handleApiError } from "@/lib/api/http";
 import { getDb } from "@/lib/db/client";
 import { chatSseResponse } from "@/lib/ai/streaming/sse-response";
+import { preflightChatTarget, type ChatTurnInput } from "@/lib/ai/streaming/orchestrator";
 import {
   createUserMessage,
   findAssistantReplyForUserMessage,
   findUserMessageByIdempotencyKey,
   getActiveBranchMessages,
   getOwnedMessageById,
+  hasActiveStreamingAssistant,
   isUniqueViolationError,
   reconcileStaleStreamingMessages,
 } from "@/lib/db/repositories/messages";
@@ -60,41 +62,76 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const db = getDb();
 
     const raced = await findUserMessageByIdempotencyKey(db, target.conversationId, editKey);
-    let newUser = raced;
-    if (!newUser) {
-      try {
-        newUser = await createUserMessage(db, user.id, {
-          conversationId: target.conversationId,
-          content: input.content,
-          parentMessageId: target.parentMessageId,
-          idempotencyKey: editKey,
-        });
-      } catch (error) {
-        // Concurrent duplicate won the insert race: reuse its row.
-        if (!isUniqueViolationError(error)) throw error;
-        newUser = await findUserMessageByIdempotencyKey(db, target.conversationId, editKey);
-        if (!newUser) throw error;
+
+    const turnInput: ChatTurnInput = {
+      userId: user.id,
+      conversationId: target.conversationId,
+      content: input.content,
+      mode: "manual",
+      idempotencyKey: `edit-assist:${input.clientRequestId}`,
+      assistantIdempotencyKey: `edit-assist:${input.clientRequestId}`,
+      requestId: crypto.randomUUID(),
+      existingUserMessageId: raced?.id ?? null,
+    };
+
+    if (!raced) {
+      // Issue #56: ALL guards run before the edited branch is
+      // persisted — a failed request must not move the leaf or
+      // leave orphan rows. Rate limit is consumed inside
+      // chatSseResponse before preflight creates the message.
+      await reconcileStaleStreamingMessages(db, 5).catch(() => 0);
+      if (await hasActiveStreamingAssistant(db, target.conversationId).catch(() => false)) {
+        return errorResponse(
+          "STREAM_ACTIVE",
+          "Another response is still generating in this conversation.",
+          409,
+        );
+      }
+      const ineligible = await preflightChatTarget(db, turnInput);
+      if (ineligible) {
+        return errorResponse(ineligible.code, ineligible.message, ineligible.status);
       }
     }
-
-    await reconcileStaleStreamingMessages(db, 5).catch(() => 0);
 
     return await chatSseResponse({
       db,
       userId: user.id,
-      input: {
-        userId: user.id,
-        conversationId: target.conversationId,
-        content: input.content,
-        mode: "manual",
-        idempotencyKey: `edit-assist:${input.clientRequestId}`,
-        assistantIdempotencyKey: `edit-assist:${input.clientRequestId}`,
-        requestId: crypto.randomUUID(),
-        existingUserMessageId: newUser.id,
-      },
+      input: turnInput,
       signal: request.signal,
       preflight: async () => {
-        const dupAssistant = await findAssistantReplyForUserMessage(db, newUser.id);
+        if (turnInput.existingUserMessageId) return;
+        // Re-check active stream after rate-limit consumption, then
+        // create the edited user message (leaf moves only now).
+        if (await hasActiveStreamingAssistant(db, target.conversationId)) {
+          const { HttpError } = await import("@/lib/api/http");
+          throw new HttpError(
+            "STREAM_ACTIVE",
+            "Another response is still generating in this conversation.",
+            409,
+          );
+        }
+        try {
+          const created = await createUserMessage(db, user.id, {
+            conversationId: target.conversationId,
+            content: input.content,
+            parentMessageId: target.parentMessageId,
+            idempotencyKey: editKey,
+          });
+          turnInput.existingUserMessageId = created.id;
+        } catch (error) {
+          if (!isUniqueViolationError(error)) throw error;
+          const winner = await findUserMessageByIdempotencyKey(
+            db,
+            target.conversationId,
+            editKey,
+          );
+          if (!winner) throw error;
+          turnInput.existingUserMessageId = winner.id;
+        }
+        const dupAssistant = await findAssistantReplyForUserMessage(
+          db,
+          turnInput.existingUserMessageId,
+        );
         void dupAssistant;
       },
     });

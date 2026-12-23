@@ -6,7 +6,7 @@ import {
   usageQuerySchema,
   validateSettingsPatch,
 } from "@/lib/validation/settings";
-import { DEFAULT_SETTINGS, toEffectiveSettings } from "@/lib/db/repositories/settings";
+import { DEFAULT_SETTINGS, buildSettingsSet, toEffectiveSettings } from "@/lib/db/repositories/settings";
 
 describe("updateSettingsSchema (MN-P06-001)", () => {
   it("accepts a valid patch and rejects unknown keys (strict)", () => {
@@ -102,5 +102,18 @@ describe("routingSettingsPatch (issue #52)", () => {
     ]) {
       expect(validateSettingsPatch(patch)).toBeNull();
     }
+  });
+});
+
+describe("buildSettingsSet audit timestamps (issue #54)", () => {
+  it("persists fallback consent and free-only-disable timestamps", () => {
+    const at = new Date("2026-12-23T00:00:00.000Z");
+    expect(
+      buildSettingsSet({ fallbackEnabled: true, fallbackConsentedAt: at }),
+    ).toMatchObject({ fallbackEnabled: true, fallbackConsentedAt: at });
+    expect(
+      buildSettingsSet({ freeOnly: false, freeOnlyDisabledConfirmedAt: at }),
+    ).toMatchObject({ freeOnly: false, freeOnlyDisabledConfirmedAt: at });
+    expect(buildSettingsSet({ theme: "dark" })).toEqual({ theme: "dark" });
   });
 });

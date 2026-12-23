@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, lt, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, or, type SQL } from "drizzle-orm";
 
 import { errorResponse, handleApiError, requireApiUser } from "@/lib/api/http";
 import { user as authUser } from "@/lib/db/auth-schema";
-import { getDb, type Db } from "@/lib/db/client";
+import { getDb } from "@/lib/db/client";
 import { serializeConversation } from "@/lib/db/repositories/conversations";
 import { serializeMessage } from "@/lib/db/repositories/messages";
 import { getEffectiveSettings } from "@/lib/db/repositories/settings";
@@ -19,7 +19,7 @@ import {
   providerConsents,
   usageLogs,
 } from "@/lib/db/schema";
-import { EXPORT_PAGE_SIZE, accountExportConversationChunk } from "@/lib/chat/export";
+import { EXPORT_PAGE_SIZE } from "@/lib/chat/export";
 
 /**
  * GET /api/data/export?confirm=account-export — full owner-data
@@ -87,13 +87,6 @@ export async function GET(request: Request) {
         };
 
         try {
-          const summaryRows = await db
-            .select({ summary: conversationSummaries })
-            .from(conversationSummaries)
-            .innerJoin(conversations, eq(conversationSummaries.conversationId, conversations.id))
-            .where(eq(conversations.userId, userSession.id))
-            .orderBy(desc(conversationSummaries.createdAt));
-
           const consentRows = await db
             .select({
               providerSlug: aiProviders.slug,
@@ -144,14 +137,47 @@ export async function GET(request: Request) {
 
             for (const row of rows) {
               if (closed) break;
-              const chunk = accountExportConversationChunk({
-                conversation: serializeConversation(row) as unknown as Record<string, unknown>,
-                messages: await fetchConversationMessages(db, row.id),
-              });
-              if (chunk !== undefined) {
-                push(`${firstConversation ? "" : ","}\n${chunk}`);
-                firstConversation = false;
+              // Issue #58: stream this conversation's messages in
+              // keyset pages instead of joining one giant string.
+              const convJson = JSON.stringify(serializeConversation(row));
+              push(
+                `${firstConversation ? "" : ","}\n${convJson.slice(0, -1)},"messages":[`,
+              );
+              firstConversation = false;
+              let msgCursor: { createdAt: Date; id: string } | null = null;
+              let firstMessage = true;
+              for (;;) {
+                if (closed) break;
+                const conditions: SQL[] = [eq(messages.conversationId, row.id)];
+                if (msgCursor) {
+                  conditions.push(
+                    or(
+                      gt(messages.createdAt, msgCursor.createdAt),
+                      and(
+                        eq(messages.createdAt, msgCursor.createdAt),
+                        gt(messages.id, msgCursor.id),
+                      ),
+                    ) as SQL,
+                  );
+                }
+                const msgRows = await db
+                  .select({ message: messages })
+                  .from(messages)
+                  .where(and(...conditions))
+                  .orderBy(asc(messages.createdAt), asc(messages.id))
+                  .limit(EXPORT_PAGE_SIZE);
+                if (msgRows.length === 0) break;
+                for (const { message } of msgRows) {
+                  push(
+                    `${firstMessage ? "" : ","}${JSON.stringify(serializeMessage(message))}`,
+                  );
+                  firstMessage = false;
+                }
+                const lastMsg = msgRows.at(-1)?.message;
+                if (!lastMsg || msgRows.length < EXPORT_PAGE_SIZE) break;
+                msgCursor = { createdAt: lastMsg.createdAt, id: lastMsg.id };
               }
+              push(`]}`);
             }
 
             const last = rows.at(-1);
@@ -159,26 +185,63 @@ export async function GET(request: Request) {
             cursor = { updatedAt: last.updatedAt, id: last.id };
           }
 
+          // Issue #58: summaries keyset-paged (createdAt DESC, id DESC),
+          // streamed one chunk per row instead of one giant stringify.
+          push(`\n  ],\n  "summaries": [`);
+          let summaryCursor: { createdAt: Date; id: string } | null = null;
+          let firstSummary = true;
+          for (;;) {
+            if (closed) break;
+            const conditions: SQL[] = [eq(conversations.userId, userSession.id)];
+            if (summaryCursor) {
+              conditions.push(
+                or(
+                  lt(conversationSummaries.createdAt, summaryCursor.createdAt),
+                  and(
+                    eq(conversationSummaries.createdAt, summaryCursor.createdAt),
+                    lt(conversationSummaries.id, summaryCursor.id),
+                  ),
+                ) as SQL,
+              );
+            }
+            const summaryPage = await db
+              .select({ summary: conversationSummaries })
+              .from(conversationSummaries)
+              .innerJoin(
+                conversations,
+                eq(conversationSummaries.conversationId, conversations.id),
+              )
+              .where(and(...conditions))
+              .orderBy(desc(conversationSummaries.createdAt), desc(conversationSummaries.id))
+              .limit(EXPORT_PAGE_SIZE);
+            if (summaryPage.length === 0) break;
+            for (const { summary } of summaryPage) {
+              push(
+                `${firstSummary ? "" : ","}\n${JSON.stringify({
+                  id: summary.id,
+                  conversationId: summary.conversationId,
+                  coversFromMessageId: summary.coversFromMessageId,
+                  coversToMessageId: summary.coversToMessageId,
+                  content: summary.content,
+                  tokenCountEstimated: summary.tokenCountEstimated,
+                  createdAt: summary.createdAt.toISOString(),
+                })}`,
+              );
+              firstSummary = false;
+            }
+            const lastSummary = summaryPage.at(-1)?.summary;
+            if (!lastSummary || summaryPage.length < EXPORT_PAGE_SIZE) break;
+            summaryCursor = { createdAt: lastSummary.createdAt, id: lastSummary.id };
+          }
+
           push(
-            `\n  ],\n  "summaries": ${JSON.stringify(
-              summaryRows.map(({ summary }) => ({
-                id: summary.id,
-                conversationId: summary.conversationId,
-                coversFromMessageId: summary.coversFromMessageId,
-                coversToMessageId: summary.coversToMessageId,
-                content: summary.content,
-                tokenCountEstimated: summary.tokenCountEstimated,
-                createdAt: summary.createdAt.toISOString(),
+            `\n  ],\n  "providerConsents": ${JSON.stringify(
+              consentRows.map((row) => ({
+                providerSlug: row.providerSlug,
+                consentedAt: row.consentedAt.toISOString(),
+                revokedAt: row.revokedAt?.toISOString() ?? null,
               })),
-            )},\n` +
-              `  "providerConsents": ${JSON.stringify(
-                consentRows.map((row) => ({
-                  providerSlug: row.providerSlug,
-                  consentedAt: row.consentedAt.toISOString(),
-                  revokedAt: row.revokedAt?.toISOString() ?? null,
-                })),
-              )},\n` +
-              `  "usage": [`,
+            )},\n  "usage": [`,
           );
 
           // Usage newest first in keyset pages: (createdAt DESC, id DESC).
@@ -264,14 +327,3 @@ export async function GET(request: Request) {
   }
 }
 
-async function fetchConversationMessages(
-  db: Db,
-  conversationId: string,
-): Promise<Record<string, unknown>[]> {
-  const rows = await db
-    .select({ message: messages })
-    .from(messages)
-    .where(eq(messages.conversationId, conversationId))
-    .orderBy(asc(messages.createdAt), asc(messages.id));
-  return rows.map(({ message }) => serializeMessage(message) as unknown as Record<string, unknown>);
-}

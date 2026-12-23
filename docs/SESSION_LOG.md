@@ -479,3 +479,47 @@ High severity only):
 - Next batch: Medium issues #54–#65, then Low #66–#82, docs/test
   #48/#33, production P0 #40–#47 last.
 - Live DB/Docker verification gate (#40) still open.
+
+## 2026-12-23 — Medium issue batch #54–#65 (branch fix-medium-issues-54-65)
+
+### Fixed
+
+- #54 settings consent/audit timestamps persisted in upsertSettings
+  (buildSettingsSet + test).
+- #55 message insert / finalize / terminal transition + leaf
+  advancement in one transaction, conversation row locked
+  (SELECT ... FOR UPDATE), leaf update conditional on locked leaf.
+- #56 edit route: reconcile + active-stream + eligibility preflight
+  before persisting the edited branch; creation moved into
+  chatSseResponse preflight (after chat rate-limit consumption).
+- #57 script-aware token estimator: non-ASCII codepoints count ~1
+  token each (CJK/Bengali no longer under-budgeted ~3x).
+- #58 exports keyset-page messages (conversation JSON + account
+  export per-conversation) and summaries inside the streams;
+  Markdown active branch paged via CTE LIMIT/OFFSET + count.
+- #59 request bodies stream-read with a hard byte cap (413 as soon
+  as exceeded) instead of buffering the whole body.
+- #60 sign-out/delete dispatch a same-tab event resetting the
+  mounted mock-store singleton (no resurrection after re-login).
+- #61 context-truncation notice renders above the toolbar with a
+  Dismiss button; Export/Summarize stay reachable.
+- #62 composer disabled + send guarded until initial load settles.
+- #63 newly created API conversation prepended to sidebar lists
+  immediately (button and Ctrl+Shift+O, via broadcast event).
+- #64 getMessagePath is a single recursive CTE (one query).
+- #65 header theme toggle checks PATCH response.ok, rolls back on
+  failure, sequences rapid clicks; in-memory theme fallback when
+  localStorage writes throw.
+
+### Verification
+
+- Baseline: 216/216 unit tests. After batch: see PR description for
+  final counts (unit tests, typecheck, lint, build).
+- NOT verified: live PostgreSQL behavior (transactions, CTE,
+  keyset paging) and authenticated browser flows — no
+  Docker/PostgreSQL in this VM (ADR-021 limitation, gate #40).
+
+### Remaining Work
+
+- Next batch: Low issues #66–#82, then docs/test #48/#33,
+  production P0 #40–#47 last.

@@ -459,6 +459,43 @@ function createAdapterFor(target: ResolvedTarget): ProviderAdapter {
   throw new OrchestratorError("PROVIDER_DISABLED", "Unknown provider.", 422);
 }
 
+/**
+ * Issue #56: resolve + eligibility-check the target WITHOUT
+ * persisting anything, so callers (edit route) can fail before
+ * creating branch rows. Returns an error descriptor or null.
+ */
+export async function preflightChatTarget(
+  db: Db,
+  input: ChatTurnInput,
+): Promise<{ code: string; message: string; status: number } | null> {
+  const conversation = await getOwnedConversation(db, input.userId, input.conversationId);
+  if (!conversation) return { code: "NOT_FOUND", message: "Resource not found.", status: 404 };
+  const settings = toEffectiveSettings(await loadSettings(db, input.userId));
+  const target = await resolveTarget(db, input.userId, input, conversation, settings);
+  if (!target) {
+    return {
+      code: "NO_ELIGIBLE_MODEL",
+      message: "No eligible model is available for this request.",
+      status: 422,
+    };
+  }
+  const serverEnv = parseServerEnv(process.env);
+  const eligibility = evaluateEligibility(target.definition, target.provider, {
+    freeOnly: settings.freeOnly,
+    consented: target.consented,
+    requiredCapabilities: ["streaming", "text"],
+    pricingMaxAgeDays: serverEnv.PRICING_MAX_AGE_DAYS,
+  });
+  if (!eligibility.eligible) {
+    return {
+      code: "MODEL_NOT_ELIGIBLE",
+      message: `The selected model is not eligible: ${eligibility.reasons.join(", ")}.`,
+      status: 422,
+    };
+  }
+  return null;
+}
+
 async function loadSettings(db: Db, userId: string) {
   const [row] = await db
     .select()

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
@@ -146,6 +146,53 @@ async function assertParentInConversation(
   }
 }
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Issue #55: lock the conversation row inside a transaction so the
+ * message write + leaf advancement commit or roll back together and
+ * concurrent leaf writers serialize instead of corrupting the branch.
+ */
+async function lockOwnedConversation(
+  tx: Tx,
+  userId: string,
+  conversationId: string,
+): Promise<{ activeLeafMessageId: string | null }> {
+  const [conversation] = await tx
+    .select({ activeLeafMessageId: conversations.activeLeafMessageId })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .limit(1)
+    .for("update");
+  if (!conversation) throw new ResourceNotFoundError();
+  return conversation;
+}
+
+/** Conditional leaf advancement: only from the leaf seen under lock. */
+async function advanceLeaf(
+  tx: Tx,
+  conversationId: string,
+  expectedLeaf: string | null,
+  messageId: string,
+  now: Date,
+): Promise<void> {
+  const updated = await tx
+    .update(conversations)
+    .set({ lastMessageAt: now, activeLeafMessageId: messageId })
+    .where(
+      and(
+        eq(conversations.id, conversationId),
+        expectedLeaf === null
+          ? isNull(conversations.activeLeafMessageId)
+          : eq(conversations.activeLeafMessageId, expectedLeaf),
+      ),
+    )
+    .returning({ id: conversations.id });
+  if (updated.length === 0) {
+    throw new Error("Active leaf changed concurrently; transaction rolled back.");
+  }
+}
+
 export interface CreateUserMessageInput {
   conversationId: string;
   content: string;
@@ -158,29 +205,35 @@ export async function createUserMessage(
   userId: string,
   input: CreateUserMessageInput,
 ): Promise<MessageRow> {
-  await assertOwnedConversation(db, userId, input.conversationId);
-  await assertParentInConversation(db, input.conversationId, input.parentMessageId ?? null);
-
   const now = new Date();
-  const [row] = await db
-    .insert(messages)
-    .values({
-      conversationId: input.conversationId,
-      parentMessageId: input.parentMessageId ?? null,
-      role: "user",
-      content: input.content,
-      status: "completed",
-      completedAt: now,
-      idempotencyKey: input.idempotencyKey ?? null,
-    })
-    .returning();
-
-  await db
-    .update(conversations)
-    .set({ lastMessageAt: now, activeLeafMessageId: row?.id ?? null })
-    .where(eq(conversations.id, input.conversationId));
-
-  return row as MessageRow;
+  return db.transaction(async (tx) => {
+    const conversation = await lockOwnedConversation(tx, userId, input.conversationId);
+    await assertParentInConversation(
+      tx as unknown as Db,
+      input.conversationId,
+      input.parentMessageId ?? null,
+    );
+    const [row] = await tx
+      .insert(messages)
+      .values({
+        conversationId: input.conversationId,
+        parentMessageId: input.parentMessageId ?? null,
+        role: "user",
+        content: input.content,
+        status: "completed",
+        completedAt: now,
+        idempotencyKey: input.idempotencyKey ?? null,
+      })
+      .returning();
+    await advanceLeaf(
+      tx,
+      input.conversationId,
+      conversation.activeLeafMessageId,
+      (row as MessageRow).id,
+      now,
+    );
+    return row as MessageRow;
+  });
 }
 
 export interface CreateAssistantMessageInput {
@@ -242,43 +295,192 @@ export async function listConversationMessages(
     .orderBy(asc(messages.createdAt), asc(messages.id));
 }
 
+export interface MessagePageCursor {
+  createdAt: Date;
+  id: string;
+}
+
 /**
- * Walk from a leaf message to the root, returning the active branch in
- * chronological order. Throws ResourceNotFoundError for foreign leaves.
+ * Issue #58: keyset-page a conversation's messages by
+ * (createdAt, id) so exports never load the whole tree into memory.
  */
+export async function listConversationMessagesPage(
+  db: Db,
+  userId: string,
+  conversationId: string,
+  cursor: MessagePageCursor | null,
+  limit: number,
+): Promise<MessageRow[]> {
+  await assertOwnedConversation(db, userId, conversationId);
+  const conditions: SQL[] = [eq(messages.conversationId, conversationId)];
+  if (cursor) {
+    conditions.push(
+      or(
+        gt(messages.createdAt, cursor.createdAt),
+        and(eq(messages.createdAt, cursor.createdAt), gt(messages.id, cursor.id)),
+      ) as SQL,
+    );
+  }
+  return db
+    .select()
+    .from(messages)
+    .where(and(...conditions))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
+    .limit(limit);
+}
+
+/**
+ * Issue #58: one page of the active branch (root-first) plus total
+ * count, via the recursive CTE with LIMIT/OFFSET — bounded memory
+ * for Markdown export of very long branches.
+ */
+export async function getActiveBranchMessagesPage(
+  db: Db,
+  userId: string,
+  conversationId: string,
+  offset: number,
+  limit: number,
+): Promise<{ rows: MessageRow[]; total: number }> {
+  const [conversation] = await db
+    .select({ activeLeafMessageId: conversations.activeLeafMessageId })
+    .from(conversations)
+    .where(and(eq(conversations.id, conversationId), eq(conversations.userId, userId)))
+    .limit(1);
+  if (!conversation) throw new ResourceNotFoundError();
+  if (!conversation.activeLeafMessageId) return { rows: [], total: 0 };
+
+  const leafId = conversation.activeLeafMessageId;
+  const countResult = await db.execute(sql`
+    WITH RECURSIVE path AS (
+      SELECT m.id, m.parent_message_id, m.conversation_id
+      FROM messages m WHERE m.id = ${leafId}
+      UNION ALL
+      SELECT parent.id, parent.parent_message_id, parent.conversation_id
+      FROM messages parent
+      INNER JOIN path ON parent.id = path.parent_message_id
+        AND parent.conversation_id = path.conversation_id
+    )
+    SELECT count(*)::int AS total FROM path
+  `);
+  const total = Number(
+    (countResult as unknown as { rows: { total: number }[] }).rows[0]?.total ?? 0,
+  );
+
+  const result = await db.execute(sql`
+    WITH RECURSIVE path AS (
+      SELECT m.*, 0 AS depth FROM messages m WHERE m.id = ${leafId}
+      UNION ALL
+      SELECT parent.*, path.depth + 1
+      FROM messages parent
+      INNER JOIN path ON parent.id = path.parent_message_id
+        AND parent.conversation_id = path.conversation_id
+    )
+    SELECT
+      id, conversation_id AS "conversationId",
+      parent_message_id AS "parentMessageId",
+      role, content, status,
+      provider_id AS "providerId", model_id AS "modelId",
+      provider_slug AS "providerSlug", model_key AS "modelKey",
+      input_tokens_reported AS "inputTokensReported",
+      output_tokens_reported AS "outputTokensReported",
+      input_tokens_estimated AS "inputTokensEstimated",
+      output_tokens_estimated AS "outputTokensEstimated",
+      idempotency_key AS "idempotencyKey",
+      error_category AS "errorCategory", error_message AS "errorMessage",
+      search_vector::text AS "searchVector",
+      completed_at AS "completedAt", created_at AS "createdAt",
+      updated_at AS "updatedAt"
+    FROM path ORDER BY depth DESC LIMIT ${limit} OFFSET ${offset}
+  `);
+  const rows = (result as unknown as { rows: Record<string, unknown>[] }).rows.map(
+    mapMessagePathRow,
+  );
+  return { rows, total };
+}
+
+/**
+ * Issue #64: walk leaf -> root in ONE recursive CTE instead of one
+ * SELECT per ancestor. Ownership is enforced on the leaf's
+ * conversation; the recursion only follows parents in the same
+ * conversation. Rows come back root-first (depth descending).
+ */
+export function mapMessagePathRow(row: Record<string, unknown>): MessageRow {
+  const date = (value: unknown): Date | null =>
+    value === null || value === undefined
+      ? null
+      : value instanceof Date
+        ? value
+        : new Date(String(value));
+  return {
+    id: String(row.id),
+    conversationId: String(row.conversationId),
+    parentMessageId: (row.parentMessageId as string | null) ?? null,
+    role: row.role as MessageRow["role"],
+    content: String(row.content ?? ""),
+    status: row.status as MessageRow["status"],
+    providerId: (row.providerId as string | null) ?? null,
+    modelId: (row.modelId as string | null) ?? null,
+    providerSlug: (row.providerSlug as string | null) ?? null,
+    modelKey: (row.modelKey as string | null) ?? null,
+    inputTokensReported: (row.inputTokensReported as number | null) ?? null,
+    outputTokensReported: (row.outputTokensReported as number | null) ?? null,
+    inputTokensEstimated: (row.inputTokensEstimated as number | null) ?? null,
+    outputTokensEstimated: (row.outputTokensEstimated as number | null) ?? null,
+    idempotencyKey: (row.idempotencyKey as string | null) ?? null,
+    errorCategory: (row.errorCategory as string | null) ?? null,
+    errorMessage: (row.errorMessage as string | null) ?? null,
+    searchVector: (row.searchVector as string | null) ?? null,
+    completedAt: date(row.completedAt),
+    createdAt: date(row.createdAt) as Date,
+    updatedAt: date(row.updatedAt) as Date,
+  } as MessageRow;
+}
+
 export async function getMessagePath(
   db: Db,
   userId: string,
   leafMessageId: string,
 ): Promise<MessageRow[]> {
-  const owned = await db
-    .select({ message: messages })
-    .from(messages)
-    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
-    .where(and(eq(messages.id, leafMessageId), eq(conversations.userId, userId)))
-    .limit(1);
-
-  const first = owned[0]?.message;
-  if (!first) {
+  const result = await db.execute(sql`
+    WITH RECURSIVE path AS (
+      SELECT m.*, 0 AS depth
+      FROM messages m
+      INNER JOIN conversations c ON c.id = m.conversation_id
+      WHERE m.id = ${leafMessageId} AND c.user_id = ${userId}
+      UNION ALL
+      SELECT parent.*, path.depth + 1
+      FROM messages parent
+      INNER JOIN path ON parent.id = path.parent_message_id
+        AND parent.conversation_id = path.conversation_id
+    )
+    SELECT
+      id,
+      conversation_id AS "conversationId",
+      parent_message_id AS "parentMessageId",
+      role, content, status,
+      provider_id AS "providerId",
+      model_id AS "modelId",
+      provider_slug AS "providerSlug",
+      model_key AS "modelKey",
+      input_tokens_reported AS "inputTokensReported",
+      output_tokens_reported AS "outputTokensReported",
+      input_tokens_estimated AS "inputTokensEstimated",
+      output_tokens_estimated AS "outputTokensEstimated",
+      idempotency_key AS "idempotencyKey",
+      error_category AS "errorCategory",
+      error_message AS "errorMessage",
+      search_vector::text AS "searchVector",
+      completed_at AS "completedAt",
+      created_at AS "createdAt",
+      updated_at AS "updatedAt"
+    FROM path
+    ORDER BY depth DESC
+  `);
+  const rows = (result as unknown as { rows: Record<string, unknown>[] }).rows;
+  if (!rows || rows.length === 0) {
     throw new ResourceNotFoundError();
   }
-
-  const path: MessageRow[] = [first];
-  let cursor: MessageRow | undefined = first;
-
-  while (cursor?.parentMessageId) {
-    const parentId: string = cursor.parentMessageId;
-    const [parent] = await db.select().from(messages).where(eq(messages.id, parentId)).limit(1);
-
-    if (!parent || parent.conversationId !== first.conversationId) {
-      throw new ResourceNotFoundError();
-    }
-
-    path.push(parent);
-    cursor = parent;
-  }
-
-  return path.reverse();
+  return rows.map(mapMessagePathRow);
 }
 
 /** Active branch for a conversation (empty when no leaf is set). */
@@ -472,38 +674,40 @@ export async function transitionAssistantMessage(
   assertMessageStatusTransition(current.status, to);
 
   const now = new Date();
-  // Atomic compare-and-swap on status (issue #25): if a concurrent
-  // writer (e.g. the stale reconciler) already changed the row, this
-  // update matches nothing and we fail instead of clobbering it.
-  const [row] = await db
-    .update(messages)
-    .set({
-      status: to,
-      ...(content !== undefined ? { content } : {}),
-      completedAt: to === "completed" ? now : current.completedAt,
-      updatedAt: now,
-    })
-    .where(and(eq(messages.id, messageId), eq(messages.status, current.status)))
-    .returning();
-  if (!row) {
-    throw new Error(
-      `Invalid message status transition: ${current.status} -> ${to} (concurrent modification).`,
-    );
-  }
-
-  // Terminal transitions advance the conversation's active leaf so the
-  // next turn's context includes this reply (issue #6). Non-terminal
-  // transitions (pending -> streaming) leave the leaf untouched.
   const isTerminal =
     to === "completed" || to === "interrupted" || to === "failed" || to === "cancelled";
-  if (isTerminal) {
-    await db
-      .update(conversations)
-      .set({ lastMessageAt: now, activeLeafMessageId: messageId })
-      .where(eq(conversations.id, current.conversationId));
-  }
-
-  return row as MessageRow;
+  // Issue #55: status CAS + terminal leaf advancement in one
+  // transaction, conversation row locked first.
+  return db.transaction(async (tx) => {
+    const conversation = isTerminal
+      ? await lockOwnedConversation(tx, userId, current.conversationId)
+      : null;
+    const [row] = await tx
+      .update(messages)
+      .set({
+        status: to,
+        ...(content !== undefined ? { content } : {}),
+        completedAt: to === "completed" ? now : current.completedAt,
+        updatedAt: now,
+      })
+      .where(and(eq(messages.id, messageId), eq(messages.status, current.status)))
+      .returning();
+    if (!row) {
+      throw new Error(
+        `Invalid message status transition: ${current.status} -> ${to} (concurrent modification).`,
+      );
+    }
+    if (isTerminal && conversation) {
+      await advanceLeaf(
+        tx,
+        current.conversationId,
+        conversation.activeLeafMessageId,
+        messageId,
+        now,
+      );
+    }
+    return row as MessageRow;
+  });
 }
 
 /** Terminal status a stale active assistant reconciles to (issue #51). */
@@ -591,33 +795,31 @@ export async function finalizeAssistantMessage(
   assertMessageStatusTransition(current.status, input.status);
 
   const now = new Date();
-  // Atomic compare-and-swap on status (issue #25), same as transition.
-  const [row] = await db
-    .update(messages)
-    .set({
-      status: input.status,
-      content: input.content ?? current.content,
-      inputTokensReported: input.inputTokensReported ?? current.inputTokensReported,
-      outputTokensReported: input.outputTokensReported ?? current.outputTokensReported,
-      inputTokensEstimated: input.inputTokensEstimated ?? current.inputTokensEstimated,
-      outputTokensEstimated: input.outputTokensEstimated ?? current.outputTokensEstimated,
-      errorCategory: input.errorCategory ?? current.errorCategory,
-      errorMessage: input.errorMessage ?? current.errorMessage,
-      completedAt: input.status === "completed" ? now : current.completedAt,
-      updatedAt: now,
-    })
-    .where(and(eq(messages.id, messageId), eq(messages.status, current.status)))
-    .returning();
-  if (!row) {
-    throw new Error(
-      `Invalid message status transition: ${current.status} -> ${input.status} (concurrent modification).`,
-    );
-  }
-
-  await db
-    .update(conversations)
-    .set({ lastMessageAt: now, activeLeafMessageId: messageId })
-    .where(eq(conversations.id, current.conversationId));
-
-  return row as MessageRow;
+  // Issue #55: finalize + leaf advancement atomically (see transition).
+  return db.transaction(async (tx) => {
+    const conversation = await lockOwnedConversation(tx, userId, current.conversationId);
+    const [row] = await tx
+      .update(messages)
+      .set({
+        status: input.status,
+        content: input.content ?? current.content,
+        inputTokensReported: input.inputTokensReported ?? current.inputTokensReported,
+        outputTokensReported: input.outputTokensReported ?? current.outputTokensReported,
+        inputTokensEstimated: input.inputTokensEstimated ?? current.inputTokensEstimated,
+        outputTokensEstimated: input.outputTokensEstimated ?? current.outputTokensEstimated,
+        errorCategory: input.errorCategory ?? current.errorCategory,
+        errorMessage: input.errorMessage ?? current.errorMessage,
+        completedAt: input.status === "completed" ? now : current.completedAt,
+        updatedAt: now,
+      })
+      .where(and(eq(messages.id, messageId), eq(messages.status, current.status)))
+      .returning();
+    if (!row) {
+      throw new Error(
+        `Invalid message status transition: ${current.status} -> ${input.status} (concurrent modification).`,
+      );
+    }
+    await advanceLeaf(tx, current.conversationId, conversation.activeLeafMessageId, messageId, now);
+    return row as MessageRow;
+  });
 }
