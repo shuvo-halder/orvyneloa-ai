@@ -634,3 +634,17 @@ zone.omeluvo.online staying 200. Let's Encrypt cert issued
 admin login, mock SSE chat (message.created/delta/usage/done),
 container restart persistence, app ~60MiB / db ~67MiB RAM,
 /var 81% after deploy. Mock provider only; no external keys.
+
+## 2026-12-23 — Gemini free-tier provider preparation
+
+Owner chose Google Gemini (free tier) as the first real provider.
+Fixed stale home-page text ("Phase 03 preview... mock data stored in
+your browser" -> DB-synced wording) and made auto mode prefer an
+eligible external model over the mock (mock stays fallback; unit test
+added). docs/PROVIDERS.md: Gemini verification record added
+(gemini-3.5-flash-lite, verified_free 0/0, source + 2026-12-23 date,
+free-tier privacy catch, 30-day re-verification due 2027-01-22).
+VPS DB seeded (mock provider/models preserved + Google Gemini
+provider/model + owner consent); env base URL/allowlist set with
+OPENAI_COMPATIBLE_ENABLED=false until the owner enters an AI Studio
+key via a temporary one-time secure form. No external request made yet.

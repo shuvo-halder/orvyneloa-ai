@@ -125,7 +125,12 @@ export function selectAutoModel(
   candidates: readonly ModelDefinition[],
   context: AutoSelectionContext,
 ): ModelDefinition | null {
-  for (const model of candidates) {
+  // Prefer a real external model over the local mock when both are
+  // eligible (Gemini enablement, 2026-12-23); mock stays the fallback.
+  const ordered = [...candidates].sort(
+    (a, b) => Number(a.providerSlug === "mock") - Number(b.providerSlug === "mock"),
+  );
+  for (const model of ordered) {
     const provider = context.providers.get(model.providerSlug);
     if (!provider) continue;
     if (evaluateEligibility(model, provider, context).eligible) {

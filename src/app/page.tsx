@@ -11,8 +11,8 @@ export default async function HomePage() {
           All your AI models. One workspace.
         </h2>
         <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Select a conversation from the sidebar, or start a new chat. This Phase 03 preview uses
-          clearly labeled mock data stored in your browser.
+          Select a conversation from the sidebar, or start a new chat. Your conversations are
+          synced with your account database.
         </p>
       </div>
     </WorkspaceShell>
