@@ -230,10 +230,8 @@ describe("secure provider fetch (issue #32)", () => {
   });
 
   it("default DNS resolver fails closed on private/mixed/failed lookups (issue #49)", async () => {
-    const lookupReturning =
-      (addresses: string[]) =>
-      async () =>
-        addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    const lookupReturning = (addresses: string[]) => async () =>
+      addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
     await expect(
       resolvePublicHostname("api.example.test", lookupReturning(["93.184.216.34"])),
     ).resolves.toBe(true);
@@ -241,10 +239,7 @@ describe("secure provider fetch (issue #32)", () => {
       resolvePublicHostname("api.example.test", lookupReturning(["169.254.169.254"])),
     ).resolves.toBe(false);
     await expect(
-      resolvePublicHostname(
-        "api.example.test",
-        lookupReturning(["93.184.216.34", "127.0.0.1"]),
-      ),
+      resolvePublicHostname("api.example.test", lookupReturning(["93.184.216.34", "127.0.0.1"])),
     ).resolves.toBe(false);
     await expect(resolvePublicHostname("api.example.test", lookupReturning([]))).resolves.toBe(
       false,
@@ -254,6 +249,31 @@ describe("secure provider fetch (issue #32)", () => {
         throw new Error("ENOTFOUND");
       }),
     ).resolves.toBe(false);
+  });
+
+  it("strips Authorization on cross-host redirects, keeps it same-host (issue #71)", async () => {
+    const seen: (string | null)[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(new Headers(init?.headers).get("authorization"));
+      const url = String(input);
+      if (url.includes("api.example.test")) {
+        return new Response(null, {
+          status: 307,
+          headers: { location: "https://fallback.example.test/v1/chat" },
+        });
+      }
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["api.example.test", "fallback.example.test"],
+      fetchImpl,
+    });
+    await secureFetch("https://api.example.test/v1/chat", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret-key", "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(seen).toEqual(["Bearer secret-key", null]);
   });
 
   it("caps redirect chains", async () => {

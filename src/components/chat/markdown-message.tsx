@@ -20,6 +20,9 @@ import { useTheme } from "@/lib/theme/theme-provider";
 
 const SAME_ORIGIN_BASE = "http://localhost";
 
+/** Issue #80: Shiki highlight debounce while streaming. */
+export const HIGHLIGHT_DEBOUNCE_MS = 250;
+
 /**
  * Allowlist-transform a URL from model output (issue #24).
  *
@@ -79,23 +82,31 @@ function languageFromClassName(className?: string): string {
 
 function CodeBlock({ text, language }: { text: string; language: string }) {
   const { resolvedTheme } = useTheme();
-  const [html, setHtml] = useState<string | null>(null);
+  const [highlighted, setHighlighted] = useState<{ text: string; html: string } | null>(null);
+  const html = highlighted && highlighted.text === text ? highlighted.html : null;
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const theme = resolvedTheme === "dark" ? "github-dark" : "github-light";
 
-    codeToHtml(text, { lang: language, theme })
-      .then((result) => {
-        if (!cancelled) setHtml(result);
-      })
-      .catch(() => {
-        if (!cancelled) setHtml(null);
-      });
+    // Issue #80: debounce highlighting — during streaming `text`
+    // changes per token; re-highlighting the whole block each time
+    // is wasted work and visible jank. Plain <pre> shows meanwhile
+    // (previous html is cleared when text diverges below).
+    const timer = window.setTimeout(() => {
+      codeToHtml(text, { lang: language, theme })
+        .then((result) => {
+          if (!cancelled) setHighlighted({ text, html: result });
+        })
+        .catch(() => {
+          if (!cancelled) setHighlighted(null);
+        });
+    }, HIGHLIGHT_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, [text, language, resolvedTheme]);
 

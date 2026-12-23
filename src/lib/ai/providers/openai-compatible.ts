@@ -350,7 +350,16 @@ export function createSecureProviderFetch(options: {
       if (hop >= maxRedirects) throw new Error("Too many redirects from provider");
 
       const nextUrl = new URL(location, url).toString();
-      await assertUrlAllowed(nextUrl);
+      const next = await assertUrlAllowed(nextUrl);
+      // Issue #71: never forward credentials to a different
+      // allowlisted host — the API key is scoped to its own host.
+      if (normalizeHostname(next.hostname) !== normalizeHostname(url.hostname)) {
+        const headers = new Headers(currentInit?.headers);
+        for (const name of ["authorization", "cookie", "x-api-key", "api-key"]) {
+          headers.delete(name);
+        }
+        currentInit = { ...currentInit, headers };
+      }
       currentUrl = nextUrl;
       // Method/body: preserve only for 307/308 (replayable); other
       // redirects downgrade to a bodyless GET per fetch semantics.

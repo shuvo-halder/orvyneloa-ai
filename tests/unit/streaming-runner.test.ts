@@ -337,3 +337,25 @@ describe("consumeProviderStream", () => {
     expect(outcome.content).toBe("partial");
   });
 });
+
+describe("content cap (issue #72)", () => {
+  it("aborts as interrupted beyond the accumulated cap", async () => {
+    const adapter = {
+      slug: "mock",
+      displayName: "Mock",
+      async *streamChat() {
+        for (let i = 0; i < 100; i++) yield { type: "delta", text: "x".repeat(100) } as const;
+        yield { type: "finish", reason: "stop" } as const;
+      },
+    };
+    const outcome = await consumeProviderStream({
+      adapter: adapter as never,
+      request: { modelKey: "m", messages: [], maxOutputTokens: 10 },
+      signal: new AbortController().signal,
+      maxContentChars: 250,
+    });
+    expect(outcome.status).toBe("interrupted");
+    expect(outcome.content.length).toBe(250);
+    expect(outcome.error?.code).toBe("output_truncated");
+  });
+});

@@ -9,6 +9,7 @@ describe("getPricingBadge (MN-P06-003)", () => {
   it("labels fresh verified-free models", () => {
     const badge = getPricingBadge(
       {
+        providerSlug: "openai-compatible",
         pricingStatus: "verified_free",
         freeEligible: true,
         pricingVerifiedAt: "2026-12-10T00:00:00.000Z",
@@ -21,10 +22,26 @@ describe("getPricingBadge (MN-P06-003)", () => {
     expect(badge.label).toContain("2026-12-10");
   });
 
+  it("mock badge never goes stale (issue #70)", () => {
+    const badge = getPricingBadge(
+      {
+        providerSlug: "mock",
+        pricingStatus: "verified_free",
+        freeEligible: true,
+        pricingVerifiedAt: "2026-12-10T00:00:00.000Z",
+        inputPricePerMillion: "0",
+        outputPricePerMillion: "0",
+      },
+      new Date("2027-06-01T00:00:00.000Z"),
+    );
+    expect(badge.tone).toBe("verified-free");
+  });
+
   it("never labels unknown, unverified, or stale pricing as free", () => {
     expect(
       getPricingBadge(
         {
+          providerSlug: "openai-compatible",
           pricingStatus: "unknown",
           freeEligible: false,
           pricingVerifiedAt: null,
@@ -37,6 +54,7 @@ describe("getPricingBadge (MN-P06-003)", () => {
     expect(
       getPricingBadge(
         {
+          providerSlug: "openai-compatible",
           pricingStatus: "verified_free",
           freeEligible: true,
           pricingVerifiedAt: "2026-10-01T00:00:00.000Z",
@@ -49,6 +67,7 @@ describe("getPricingBadge (MN-P06-003)", () => {
     expect(
       getPricingBadge(
         {
+          providerSlug: "openai-compatible",
           pricingStatus: "verified_paid",
           freeEligible: false,
           pricingVerifiedAt: "2026-12-10T00:00:00.000Z",

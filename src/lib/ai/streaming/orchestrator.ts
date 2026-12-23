@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import {
   buildContext,
@@ -6,6 +6,7 @@ import {
   resolveContextLimits,
 } from "@/lib/ai/context/context-builder";
 import { estimateTokens } from "@/lib/ai/context/token-estimator";
+import { toProviderHistory } from "@/lib/ai/context/history";
 import { mockProvider } from "@/lib/ai/providers/mock";
 import { createOpenAICompatibleAdapter } from "@/lib/ai/providers/openai-compatible";
 import type {
@@ -207,7 +208,10 @@ async function loadDbModels(db: Db): Promise<DbModelRow[]> {
       providerRequiresConsent: aiProviders.requiresConsent,
     })
     .from(aiModels)
-    .innerJoin(aiProviders, eq(aiModels.providerId, aiProviders.id));
+    .innerJoin(aiProviders, eq(aiModels.providerId, aiProviders.id))
+    // Issue #69: deterministic candidate order for auto-mode and
+    // fallback selection (was DB return order).
+    .orderBy(asc(aiProviders.slug), asc(aiModels.modelKey), asc(aiModels.id));
   return rows;
 }
 
@@ -610,9 +614,7 @@ export async function executeChatTurn(
     await assertNoActiveStream();
     userMessage = existing;
     previousBranch = await getMessagePath(db, input.userId, existing.id);
-    history = previousBranch
-      .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
+    history = toProviderHistory(previousBranch);
   } else {
     // Idempotency: a repeated key returns the existing turn, no new call.
     const existingUser = await findUserMessageByIdempotencyKey(
@@ -649,12 +651,7 @@ export async function executeChatTurn(
       throw error;
     }
 
-    history = [
-      ...previousBranch
-        .filter((m) => m.role === "user" || m.role === "assistant")
-        .map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
-      { role: "user", content: input.content },
-    ];
+    history = [...toProviderHistory(previousBranch), { role: "user", content: input.content }];
   }
 
   const target: ResolvedTarget | null = await resolveTarget(
@@ -1102,22 +1099,20 @@ export async function executeChatTurn(
     latencyMs: Date.now() - startedAt,
   });
 
-  if (
-    outcome.usage.inputTokensReported !== null ||
-    outcome.usage.outputTokensReported !== null ||
-    outcome.usage.inputTokensEstimated !== null ||
-    outcome.usage.outputTokensEstimated !== null
-  ) {
-    await emit({
-      type: "usage",
-      assistantMessageId: assistant.id,
-      usage: {
-        ...outcome.usage,
-        inputTokensEstimated: outcome.usage.inputTokensEstimated ?? estimatedInputTokens,
-        outputTokensEstimated: outcome.usage.outputTokensEstimated ?? estimatedOutputTokens,
-      },
-    });
-  }
+  // Issue #75: no-report providers (mock) always have null reported/
+  // adapter-estimated fields; orchestrator estimates fill the event,
+  // so the gate must include them or usage is never emitted.
+  // Estimates are always computed numbers, so a usage event is
+  // always emittable (reported fields stay null when unreported).
+  await emit({
+    type: "usage",
+    assistantMessageId: assistant.id,
+    usage: {
+      ...outcome.usage,
+      inputTokensEstimated: outcome.usage.inputTokensEstimated ?? estimatedInputTokens,
+      outputTokensEstimated: outcome.usage.outputTokensEstimated ?? estimatedOutputTokens,
+    },
+  });
 
   if (finalizeFailed) {
     await emit({

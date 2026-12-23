@@ -9,7 +9,7 @@ import {
   readJsonBody,
   requireApiUser,
 } from "@/lib/api/http";
-import { auth } from "@/lib/auth/auth";
+import { auth, shouldUseSecureCookies } from "@/lib/auth/auth";
 import { getDb } from "@/lib/db/client";
 import { consumeRateLimit, createDrizzleRateLimitStore } from "@/lib/security/rate-limit";
 import { account, user } from "@/lib/db/auth-schema";
@@ -70,9 +70,9 @@ export async function POST(request: Request) {
     try {
       const context = await auth.$context;
       const cookieName = context.authCookies.sessionToken.name;
-      const secure =
-        process.env.BETTER_AUTH_URL?.startsWith("https://") ||
-        request.headers.get("x-forwarded-proto") === "https";
+      // Issue #74: same derivation as session config, so a
+      // __Secure- prefixed cookie is cleared with Secure set.
+      const secure = shouldUseSecureCookies();
       response.headers.set(
         "set-cookie",
         `${cookieName}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,

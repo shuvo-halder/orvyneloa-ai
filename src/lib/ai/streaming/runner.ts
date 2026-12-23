@@ -38,6 +38,8 @@ export interface ConsumeOptions {
   request: ProviderChatRequest;
   signal: AbortSignal;
   idleTimeoutMs?: number;
+  /** Issue #72: hard cap on accumulated chars (default derived). */
+  maxContentChars?: number;
   onPartial?: (contentSoFar: string) => void | Promise<void>;
   onUsage?: (usage: ProviderUsage) => void | Promise<void>;
 }
@@ -123,9 +125,20 @@ export function finishOutcomeForReason(
   }
 }
 
+/**
+ * Issue #72: accumulated-content cap. ~8 chars/token is a generous
+ * upper bound for any tokenizer, plus slack; absolute ceiling keeps
+ * memory/DB rows bounded even for huge maxOutputTokens.
+ */
+export function maxContentCharsFor(maxOutputTokens?: number): number {
+  const derived = (maxOutputTokens ?? 4096) * 8 + 8192;
+  return Math.min(Math.max(derived, 16384), 2_000_000);
+}
+
 export async function consumeProviderStream(options: ConsumeOptions): Promise<StreamOutcome> {
   const { adapter, request, signal, onPartial, onUsage } = options;
   const idleTimeoutMs = options.idleTimeoutMs ?? 30_000;
+  const maxContentChars = options.maxContentChars ?? maxContentCharsFor(request.maxOutputTokens);
 
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
@@ -184,7 +197,27 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
 
       const event = step.value;
       switch (event.type) {
-        case "delta":
+        case "delta": {
+          // Issue #72: untrusted upstream cannot grow content
+          // without bound — abort and finalize as interrupted
+          // (partial kept, truncated at the cap).
+          if (content.length + event.text.length > maxContentChars) {
+            content += event.text.slice(0, Math.max(0, maxContentChars - content.length));
+            emittedDelta = true;
+            controller.abort();
+            return {
+              status: "interrupted",
+              content,
+              usage,
+              finishReason: null,
+              error: providerError(
+                "output_truncated",
+                "The response exceeded the maximum allowed length and was truncated.",
+                { retryable: true },
+              ),
+              emittedDelta,
+            };
+          }
           content += event.text;
           emittedDelta = true;
           try {
@@ -196,6 +229,7 @@ export async function consumeProviderStream(options: ConsumeOptions): Promise<St
             throw new ConsumerCallbackError(cause);
           }
           break;
+        }
         case "usage":
           usage = event.usage;
           try {
