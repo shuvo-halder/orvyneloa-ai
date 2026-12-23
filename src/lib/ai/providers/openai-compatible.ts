@@ -310,6 +310,11 @@ export function createSecureProviderFetch(options: {
       throw new Error("Invalid provider URL");
     }
     if (url.protocol !== "https:") throw new Error("Provider URL must use https");
+    // Port pinning (security review 2026-12-23): an allowlisted
+    // host must not be reachable on arbitrary ports.
+    if (url.port !== "" && url.port !== "443") {
+      throw new Error("Provider URL must use port 443");
+    }
     const host = normalizeHostname(url.hostname);
     if (!allowed.has(host)) throw new Error("Provider host is not on the allowlist");
     if (isIP(host) !== 0 && isNonPublicIp(host)) {
@@ -351,15 +356,15 @@ export function createSecureProviderFetch(options: {
 
       const nextUrl = new URL(location, url).toString();
       const next = await assertUrlAllowed(nextUrl);
-      // Issue #71: never forward credentials to a different
-      // allowlisted host — the API key is scoped to its own host.
+      // Security review 2026-12-23 (supersedes #71 header
+      // stripping): refuse cross-host redirects outright — a
+      // 307/308 would replay the conversation body to the second
+      // host even with credentials stripped.
       if (normalizeHostname(next.hostname) !== normalizeHostname(url.hostname)) {
-        const headers = new Headers(currentInit?.headers);
-        for (const name of ["authorization", "cookie", "x-api-key", "api-key"]) {
-          headers.delete(name);
-        }
-        currentInit = { ...currentInit, headers };
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error("Provider redirect to a different host refused");
       }
+      await response.body?.cancel().catch(() => undefined);
       currentUrl = nextUrl;
       // Method/body: preserve only for 307/308 (replayable); other
       // redirects downgrade to a bodyless GET per fetch semantics.

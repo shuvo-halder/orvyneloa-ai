@@ -35,6 +35,7 @@ fi
 # Integrity check first; a corrupt dump must not half-restore.
 pg_restore --list "$FILE" >/dev/null
 
-pg_restore --clean --if-exists --no-owner --no-privileges \
-  --dbname "$TARGET" "$FILE"
+# PGDATABASE accepts a full connection string; keeps password
+# out of argv/ps (security review 2026-12-23).
+PGDATABASE="$TARGET" pg_restore --clean --if-exists --no-owner --no-privileges "$FILE"
 echo "restore complete into target database"

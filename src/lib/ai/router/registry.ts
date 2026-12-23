@@ -185,7 +185,9 @@ export function validateModelDefinition(model: ModelDefinition): string[] {
 }
 
 export function isZeroPrice(value: string | null): boolean {
-  return value !== null && Number(value) === 0;
+  // Regex-strict (security review 2026-12-23): Number("") and
+  // Number("0x0") are 0, but blank/hex are not verified-free prices.
+  return value !== null && /^0(\.0+)?$/.test(value.trim());
 }
 
 export type { PricingStatus };

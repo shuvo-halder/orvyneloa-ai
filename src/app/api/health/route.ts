@@ -38,8 +38,26 @@ export async function checkDatabaseReadiness(
   }
 }
 
+// 2s in-process cache: unauthenticated probe must not translate
+// 1:1 into DB pool pressure (security review 2026-12-23).
+let cached: { at: number; ok: boolean } | null = null;
+
+/** Test seam: clear the success cache between cases. */
+export function resetHealthCache(): void {
+  cached = null;
+}
+
 export async function GET() {
+  const now = Date.now();
+  // Only successes are cached so recovery is detected immediately.
+  if (cached?.ok && now - cached.at <= 2_000) {
+    return Response.json(
+      { status: "ok", database: "ok", version: packageJson.version },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const databaseOk = await checkDatabaseReadiness();
+  cached = { at: now, ok: databaseOk };
 
   return Response.json(
     {

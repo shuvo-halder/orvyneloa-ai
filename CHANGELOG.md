@@ -69,3 +69,14 @@ All notable changes to Orvyneloa are documented here. The format follows a human
 
 - MN-P01-007/008 blocked: no clean-database migration or `docker compose config` verification yet (gate issue #40). No deployment; no external provider verified; no license selected.
 
+
+### Security review follow-up (2026-12-23)
+Independent read-only review (issue #41 follow-up) found no critical
+flaw; medium/low items fixed: provisioning refuses a second admin
+account, unused Better Auth endpoints disabled (incl. the
+/verify-password oracle; change-password kept for rotation),
+production env fail-closed on https BETTER_AUTH_URL/APP_URL/
+TRUSTED_ORIGINS + session TTL capped at 30 days, .dockerignore
+secrets hardening, SSRF port pinning + cross-host redirect refusal,
+consent gate cannot be loosened by DB row, regex-strict isZeroPrice,
+health success-cache (2s), backup/restore passwords out of argv.

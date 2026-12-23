@@ -251,7 +251,7 @@ describe("secure provider fetch (issue #32)", () => {
     ).resolves.toBe(false);
   });
 
-  it("strips Authorization on cross-host redirects, keeps it same-host (issue #71)", async () => {
+  it("refuses cross-host redirects outright (security review 2026-12-23)", async () => {
     const seen: (string | null)[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       seen.push(new Headers(init?.headers).get("authorization"));
@@ -268,12 +268,14 @@ describe("secure provider fetch (issue #32)", () => {
       allowedHosts: ["api.example.test", "fallback.example.test"],
       fetchImpl,
     });
-    await secureFetch("https://api.example.test/v1/chat", {
-      method: "POST",
-      headers: { Authorization: "Bearer secret-key", "Content-Type": "application/json" },
-      body: "{}",
-    });
-    expect(seen).toEqual(["Bearer secret-key", null]);
+    await expect(
+      secureFetch("https://api.example.test/v1/chat", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-secret", "Content-Type": "application/json" },
+        body: "{}",
+      }),
+    ).rejects.toThrow(/different host refused/);
+    expect(seen).toHaveLength(1);
   });
 
   it("caps redirect chains", async () => {

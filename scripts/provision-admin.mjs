@@ -48,6 +48,15 @@ if (password.length < 12) {
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 try {
   const existing = await pool.query('select id from "user" where email = $1', [email]);
+  if (existing.rows.length === 0) {
+    const any = await pool.query('select id from "user" limit 1');
+    if (any.rows.length > 0) {
+      throw new Error(
+        "An administrator account already exists with a different email. " +
+          "Provisioning will not create a second account; review manually.",
+      );
+    }
+  }
   if (existing.rows.length > 0) {
     const account = await pool.query("select id from account where user_id = $1", [
       existing.rows[0].id,
