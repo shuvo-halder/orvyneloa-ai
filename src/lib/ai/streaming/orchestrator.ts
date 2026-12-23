@@ -360,10 +360,17 @@ async function resolveTarget(
   }
 
   // Auto mode: DB catalog when seeded, otherwise registry constants.
-  const candidates: Candidate[] =
+  // Prefer a real external model over the local mock when both are
+  // eligible (Gemini enablement, 2026-12-23); mock stays the fallback.
+  const candidates: Candidate[] = (
     dbModels.length > 0
       ? dbModels.map((row) => ({ definition: definitionFromDbRow(row), dbRow: row }))
-      : MODELS.map((definition) => ({ definition }));
+      : MODELS.map((definition) => ({ definition }))
+  ).sort(
+    (a, b) =>
+      Number(a.definition.providerSlug === "mock") -
+      Number(b.definition.providerSlug === "mock"),
+  );
 
   for (const candidate of candidates) {
     const provider = providerFor(candidate.definition.providerSlug);

@@ -215,6 +215,24 @@ describe("selectAutoModel", () => {
     expect(selected?.id).toBe("mock-fast");
   });
 
+  it("prefers an eligible external model over the mock", () => {
+    const external = model({
+      id: "gemini-3.5-flash-lite",
+      providerSlug: "openai-compatible",
+      modelKey: "gemini-3.5-flash-lite",
+      pricingVerifiedAt: "2026-12-23T00:00:00.000Z",
+    });
+    const withExternal = new Map(providers);
+    withExternal.set("openai-compatible", externalProvider);
+    const selected = selectAutoModel([...MODELS, external], {
+      providers: withExternal,
+      freeOnly: true,
+      consented: true,
+      now: new Date("2026-12-23T12:00:00.000Z"),
+    });
+    expect(selected?.id).toBe("gemini-3.5-flash-lite");
+  });
+
   it("returns null when nothing is eligible", () => {
     const paid = model({
       id: "paid-only",

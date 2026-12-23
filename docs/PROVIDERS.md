@@ -1,15 +1,15 @@
 # Orvyneloa — Provider Verification and Configuration
 
-- Status: Phase 00 baseline
-- Last updated: 2026-12-09
+- Status: Gemini free-tier enablement prepared (key pending owner entry)
+- Last updated: 2026-12-23
 - Related: `ARCHITECTURE.md`, `SECURITY.md`, `PRD.md`, `DATABASE.md`
 
 ## 1. Policy Summary
 
 - Orvyneloa is provider-independent.
 - External providers are **disabled by default**.
-- No external provider or model is considered verified at Phase 00.
-- The deterministic mock provider is the only provider planned for initial development and tests.
+- Google Gemini (free tier) was verified 2026-12-23; see the verification record in section 14.
+- The deterministic mock provider remains available as a local fallback.
 - A provider/model may be enabled only after its API access, eligibility, pricing, privacy policy, model availability, and limits are verified.
 - Free-only mode treats unknown or stale pricing as ineligible.
 - Application-side checks cannot guarantee zero external charges.
@@ -19,10 +19,10 @@
 
 | Provider                   | Adapter                     | Status                                                     | Verification date                         | Notes                                                  |
 | -------------------------- | --------------------------- | ---------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------ |
-| Mock                       | Internal deterministic mock | Available in development/tests once Phase 04 implements it | 2026-12-09 (design only; not implemented) | No network. Deterministic output for tests.            |
-| OpenAI-compatible external | `openai_compatible`         | Disabled                                                   | Not verified                              | No base URL, API key, pricing, or model is configured. |
+| Mock                       | Internal deterministic mock | Enabled (local fallback)                                   | 2026-12-10                               | No network. Deterministic output for tests.            |
+| Google Gemini (free tier)  | `openai_compatible`         | Seeded + consented; env disabled until owner enters API key | 2026-12-23                               | Base URL + allowlist set on the VPS; `OPENAI_COMPATIBLE_ENABLED=false` until the key is entered via the one-time secure form. Model: `gemini-3.5-flash-lite`, verified_free 0/0. |
 
-**Important:** The mock provider is not yet implemented. Its availability is a planned Phase 04 outcome. No runtime provider has been verified through an application test.
+**Important:** No external request has been made yet. The provider becomes live only after the owner enters an AI Studio API key (server env only, never in the repo) and a first test request succeeds. Free-only stays on; application-side filtering cannot guarantee zero provider charges, but a no-card free-tier account cannot be billed.
 
 ## 3. Provider Eligibility Requirements
 
@@ -232,19 +232,44 @@ Before adding any provider to `ai_providers` and `ai_models`:
 - [ ] Verification record is complete.
 - [ ] Date/source are stored and fresh.
 
-## 14. Phase 00 Verification Evidence
+## 14. Verification Records
 
-- No external API calls were made.
-- No external provider was enabled.
-- No external pricing claim is made.
-- The mock provider is a design requirement only; it has not been implemented or tested.
-- Configuration template contains placeholders only.
-- This document must be updated with actual dates, URLs, and observations when verification occurs.
+### Google Gemini — free tier (2026-12-23)
+
+```text
+Provider: Google Gemini API (AI Studio)
+Model key: gemini-3.5-flash-lite
+Adapter: openai_compatible (slug openai-compatible, display name "Google Gemini")
+Official documentation URL: https://ai.google.dev/gemini-api/docs/models
+Pricing source URL: https://ai.google.dev/gemini-api/docs/pricing
+Privacy policy URL: https://ai.google.dev/gemini-api/terms
+Eligibility requirements: Google account; free tier needs no payment card
+Relevant request price (input/output): 0 / 0 on the free tier (verified_free)
+Currency: USD
+Free-tier conditions: rate-limited free quota; no billing account required.
+  Exceeding quota rejects requests; a no-card account cannot be charged.
+Rate limits: Flash-Lite ~15 RPM / ~500 RPD per project (per-model limits
+  shown in AI Studio; Google no longer publishes exact per-model tables)
+Context window: 1,000,000 tokens
+Max output tokens: 65,536
+Capabilities: streaming, text
+Verification date (UTC): 2026-12-23
+Verified by: owner-directed check (official docs + pricing pages)
+Last test request: pending owner API-key entry
+Observed billing/quota evidence: none yet (no key, no request made)
+Notes / limitations: free-tier prompts/outputs may be used by Google to
+  improve its products (outside EEA/CH/UK paid-terms regions). Pricing
+  verification expires after 30 days (2027-01-22) and must be re-verified.
+  Base URL: https://generativelanguage.googleapis.com/v1beta/openai/
+  Allowlisted host: generativelanguage.googleapis.com
+Enabled: seeded enabled in DB + consent recorded 2026-12-23; env
+  OPENAI_COMPATIBLE_ENABLED stays false until the key is entered
+Consent recorded: yes — owner explicitly chose Gemini enablement 2026-12-23
+```
 
 ## 15. Open Questions
 
-- Which external provider(s) the owner will authorize first.
-- Whether any provider’s free tier qualifies under current terms.
+- Whether to add a second external provider later (single OpenAI-compatible slot today).
 - Whether provider streaming usage is reported reliably.
 - Whether providers expose quota evidence suitable for display.
 - Whether exact tokenizers are available without violating the lightweight deployment constraint.
