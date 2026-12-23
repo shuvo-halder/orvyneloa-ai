@@ -553,3 +553,18 @@ these specs against production data.
 | `pnpm build` | Passed |
 | `pnpm test:e2e` (Chromium installed via `playwright install chromium`) | **4 passed, 4 skipped** — unauthenticated specs pass; authenticated specs skipped by gate (no `E2E_ADMIN_*`, no DB) |
 | Authenticated flows vs live DB | **NOT RUN** — waits on gate #40; issue #33 stays open until executed |
+
+
+### Executed live — 2026-12-23 (gate #40 passed)
+
+Against clean PostgreSQL 16.16: migrations 0000–0008, admin
+provisioned, integration **12/12** (`tests/integration/`, incl. new
+`production-gate.integration.test.ts`), authenticated E2E **8/8**
+(login, mock streaming, persistence reload, edit/regenerate,
+export, settings). Live E2E found and fixed: New-chat mock fallback
+during sidebar loading, temp-id remap closure bug (reply invisible),
+initial-load overwrite race, dev CSP blocking React eval.
+Backup/restore verified into an isolated database; production
+overwrite guard verified refusing. Post-deploy smoke on
+https://ai.omeluvo.online: login, mock SSE chat, restart
+persistence, zone.omeluvo.online unaffected.

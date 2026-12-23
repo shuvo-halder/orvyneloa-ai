@@ -373,3 +373,36 @@ After deployment:
 - No VPS has been inspected or modified.
 - No backup or restore has been executed.
 - Deployment claims must wait for actual Phase 07 evidence.
+
+## 20. Actual Deployment — 2026-12-23 (ai.omeluvo.online)
+
+Deployed mock-only to the Omeluvo VPS (40.121.6.90, RHEL 9.4,
+Docker) coexisting with Omeluvo Zone:
+
+- DNS `ai.omeluvo.online` A -> 40.121.6.90 (already present).
+- Disk constraint: `/var` 78% full before deploy, so the app was
+  built as a Next.js standalone bundle in the dev VM (65MB) and
+  transferred to `/opt/orvyneloa/app`, run in `node:24-alpine`
+  with `postgres:16-alpine` (private `orvyneloa-internal` network,
+  no published DB/app ports, mem limits 768m/512m, log rotation).
+  The repo `Dockerfile` + `docker-compose.prod.yml` remain the
+  canonical build path for a host with disk headroom; the runner
+  stage copies the same standalone output.
+- App joined the existing `omeluvo-zone_proxy` network as
+  `orvyneloa-app`; Caddy site block added to
+  `/var/opt/omeluvo-zone/deploy/Caddyfile` (backup
+  `Caddyfile.bak-20261223`), `flush_interval -1` + no encode on
+  `/api/*` for unbuffered SSE. Validated + reloaded; zone stayed 200.
+  Warning: an Omeluvo redeploy overwriting that Caddyfile drops the
+  ai site — re-add the block if that happens.
+- Secrets generated on-box in `/opt/orvyneloa/.env` (chmod 600);
+  `ADMIN_*` removed after provisioning. Migrations via
+  `node scripts/migrate.mjs`, admin via
+  `node scripts/provision-admin.mjs` (no devDependencies needed).
+- Verified live: LE cert (expires 2027-03-23), /login 200,
+  /api/health ok, admin login, mock SSE chat, restart persistence,
+  app ~60MiB RAM, db ~67MiB, /var 81% after deploy.
+- Rollback: `cd /opt/orvyneloa && docker compose down` (volume
+  `orvyneloa-db-data` persists); restore Caddyfile backup + reload
+  to remove the site. DB restore only from verified backup with
+  owner approval (scripts/restore-db.sh guards production target).

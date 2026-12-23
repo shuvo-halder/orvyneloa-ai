@@ -222,6 +222,10 @@ export function Sidebar({
   }
 
   function handleNewChat() {
+    // While the API/mock mode probe is in flight, creating would
+    // silently fall into the localStorage mock path even when a real
+    // database backs the workspace (found by live E2E, issue #33).
+    if (mode === "loading") return;
     onNavigate?.();
     if (mode === "api") {
       void (async () => {
@@ -261,6 +265,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={handleNewChat}
+          disabled={mode === "loading"}
           aria-label="New chat"
           aria-keyshortcuts="Control+Shift+O"
           title="New chat (Ctrl+Shift+O)"
@@ -278,7 +283,8 @@ export function Sidebar({
         <button
           type="button"
           onClick={handleNewChat}
-          className="flex h-10 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          disabled={mode === "loading"}
+          className="flex h-10 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60"
         >
           <Plus aria-hidden className="size-4" />
           New chat

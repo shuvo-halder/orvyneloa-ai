@@ -1,10 +1,10 @@
 # Orvyneloa — Project Progress
 
 - **Current version:** `0.1.0-alpha` (no license selected)
-- **Last updated:** 2026-12-23 (docs/test batch, issue #48)
-- **Current phase:** Phases 01–06 code-complete on `master` in REVIEW (code-first, ADR-021). Phase 07 (production) and Phase 08 (release) not started.
+- **Last updated:** 2026-12-23 (production batch + deploy, issues #33/#40–#47)
+- **Current phase:** Phases 01–06 + Phase 07 production code complete; live-DB gate passed; deployed to https://ai.omeluvo.online (mock-only). Phase 08 formal release/tag pending owner approval.
 - **Last merged work:** Issue-fix Batch 3, Low #66–#82, PR #85, merge `0ebeed3` (2026-12-23). Batch 1 High #49–#53 = PR #83; Batch 2 Medium #54–#65 = PR #84.
-- **Deployment:** none performed. Homepage `orvyneloa.omeluvo.online` is listed in README but is not verified live.
+- **Deployment:** LIVE 2026-12-23 at https://ai.omeluvo.online (VPS 40.121.6.90, Caddy + Let's Encrypt, app+Postgres containers, migrations 0000–0008, admin provisioned). Zone (zone.omeluvo.online) verified still 200.
 - **External providers:** adapter integrated (Phase 04) but no provider verified or enabled; mock provider only.
 
 ## Implemented (on `master`)
@@ -42,41 +42,42 @@ REVIEW means code-complete and unit/build-verified without a database; live DB a
 | Unit tests | Pass — 227/227 (Vitest, after Batch 3, 2026-12-23) |
 | Lint / typecheck | Pass — exit 0 (Batch 3) |
 | Build | Pass — `pnpm build` (Next.js 16.5.1, Batch 3) |
-| Playwright E2E | Unauthenticated specs pass (4 specs: root redirect, login render, chat-route guard ×2). Authenticated specs are gated on a test database (issue #33) and skip cleanly without one — see `docs/TESTING.md` |
-| Integration tests | Harness ready; skipped without DB — live run pending (gate #40) |
-| Database migrations | Generated through `0008`; applying to a clean DB NOT verified (BLOCKED) |
-| Docker Compose | Development compose exists; `docker compose config`/startup NOT verified (BLOCKED). No production Dockerfile/compose yet (#43) |
-| Deployment | Not performed |
+| Playwright E2E | **8/8 pass live** against PostgreSQL 16 (4 unauthenticated + 4 authenticated: login, mock streaming, persistence reload, edit/regenerate, export, settings) — issue #33 executed 2026-12-23 |
+| Integration tests | **12/12 pass live** on PostgreSQL 16.16 (ownership, 0008 index conflict, transaction rollback, rate limit, free-only, settings consent, admin provision, restart persistence) |
+| Database migrations | **0000–0008 applied to clean PostgreSQL 16.16** locally and on the VPS (9 rows in drizzle.__drizzle_migrations) |
+| Docker Compose | Production Dockerfile + `docker-compose.prod.yml` + Nginx config in repo; VPS stack (prebuilt standalone bundle in node:24-alpine + postgres:16-alpine, disk-constrained) `docker compose config` valid, containers healthy. Image build on a Docker host not yet run (no Docker in dev VM; VPS /var 81% full) |
+| Deployment | **Live https://ai.omeluvo.online** — LE cert (expires 2027-03-23), login + mock SSE chat + restart persistence verified, zone.omeluvo.online still 200; app ~60 MiB RAM, db ~67 MiB |
 
 ## Blocked / Open Gates
 
-- `MN-P01-007` — clean-database migration run: BLOCKED, needs Docker or PostgreSQL 16+ (GitHub gate issue #40).
-- `MN-P01-008` — compose validation/startup: BLOCKED, same gate.
-- `MN-P02-008` — live auth/ownership integration tests: BLOCKED, same gate.
-- `MN-P02-009` — restart-persistence verification: BLOCKED, same gate.
-- Per ADR-021 the owner waived the live-DB gate during code-first development. A clean-database migration run remains mandatory before any deployment/release claim.
+- Live-DB gate (#40) PASSED 2026-12-23: clean PostgreSQL 16.16,
+  migrations 0000–0008, admin provision, integration 12/12,
+  authenticated E2E 8/8, backup/restore into isolated DB, restart
+  persistence — locally and again on the VPS. MN-P01-007/008 and
+  MN-P02-008/009 are unblocked by this evidence.
+- Remaining unverified: production Docker image *build* (Dockerfile
+  authored; no Docker in dev VM and VPS disk too tight to build
+  on-box — the deployed artifact is the same standalone bundle the
+  Dockerfile runner stage copies). Nginx config authored but the
+  live edge is Caddy (existing Omeluvo proxy); SSE verified
+  unbuffered through Caddy.
 
 ## Remaining Work
 
-Production batch only (GitHub issues #40–#47), not started:
-
-- #40 live DB/Docker verification gate (migrations 0000–0008, compose, integration, restart persistence)
-- #41 security review gate (MN-P07-001)
-- #42 DB/API integration test suite (MN-P07-002)
-- #43 production Dockerfile + production compose (MN-P07-004/005)
-- #44 Nginx, HTTPS, unbuffered SSE (MN-P07-006)
-- #45 backup/restore scripts + isolated restore test (MN-P07-007)
-- #46 health checks, rollback, measured resource use (MN-P07-008)
-- #47 dependency audit, readiness gate, release validation (MN-P07-009 + Phase 08)
-- #33 authenticated E2E execution — specs added in the docs/test batch; execution waits on gate #40.
-
-Owner inputs needed for the production batch: target VPS (host/access), domain + DNS for HTTPS, and any external provider API keys to verify/enable (otherwise mock-only).
+- Phase 08 formal release: version bump/tag/GitHub Release only with
+  owner approval (deploy already live as 0.1.0-alpha, mock-only).
+- External provider verification/enablement (KI-004) — owner decision
+  + keys via secure channel; free-only charge risk accepted (KI-005).
+- Off-VPS backup copy + scheduled backups; change admin password
+  after first login; Caddyfile site block lives in Omeluvo deploy dir
+  (backed up as Caddyfile.bak-20261223) — an Omeluvo redeploy that
+  overwrites that file would drop the ai.omeluvo.online site.
+- VPS disk: /var 81% used (1.6G free) after deploy — monitor.
 
 ## Open Risks
 
-1. No live DB/Docker verification yet — schema, migrations (incl. `0008` partial unique index), integration and restart behavior are unverified against real PostgreSQL.
-2. No external provider verified; free-only filtering cannot guarantee zero provider charges (accepted risk, KI-005).
-3. Authenticated browser flows are code-reviewed + unit/build-verified only until gate #40 + issue #33 execution.
-4. Resource use on the 2–4 GB VPS target is unmeasured (KI-009, issue #46).
+1. No external provider verified; free-only filtering cannot guarantee zero provider charges (accepted risk, KI-005). Mock-only until owner enables one.
+2. Production image build unverified on a Docker host (standalone bundle deployed instead, disk-constrained VPS).
+3. VPS /var disk 81% used; Omeluvo + Orvyneloa share the box (3.6 GB RAM; Orvyneloa app ~60 MiB + db ~67 MiB measured).
 
 Detailed issues: `docs/KNOWN_ISSUES.md`. Chronology: `docs/SESSION_LOG.md`.

@@ -1,12 +1,12 @@
 # Orvyneloa — Handover
 
-- **Last updated:** 2026-12-23 (docs/test batch, issue #48 — status snapshots refreshed)
-- **Version:** `0.1.0-alpha` (no license selected; not deployed)
-- **Current phase:** Phases 01–06 code-complete on `master` in REVIEW (code-first, ADR-021); Phase 07/08 not started
-- **Active task:** none in progress; remaining GitHub work is production issues #40–#47 (plus #33 authenticated-E2E execution, gated on #40)
+- **Last updated:** 2026-12-23 (production batch + deploy to ai.omeluvo.online)
+- **Version:** `0.1.0-alpha` (no license selected; DEPLOYED mock-only at https://ai.omeluvo.online)
+- **Current phase:** Phase 07 production complete + live; Phase 08 formal release/tag pending owner approval
+- **Active task:** none; production issues #33/#40–#47 addressed 2026-12-23 (see SESSION_LOG). Remaining: provider enablement, off-VPS backups, release tag decision.
 - **Last merged work:** Issue-fix Batch 3 Low #66–#82, PR #85, merge `0ebeed3`; Batch 1 High #49–#53 PR #83, Batch 2 Medium #54–#65 PR #84; 227 unit tests
 - **Git branch/worktree:** `master` holds Phases 00–06 + Batches 1–3. Work on a dedicated branch per batch/phase; commit per issue; push/PR/merge per owner instruction.
-- **Next task:** Production batch #40–#47 (needs owner inputs: VPS, domain/DNS, provider keys if any). Do not claim release readiness until gate #40 passes.
+- **Next task:** Owner decisions — change admin password, external provider keys (secure channel) or stay mock-only, release version/tag, backup schedule/off-VPS copy.
 
 ## 1. Project Summary
 

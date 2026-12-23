@@ -1,2 +1,6 @@
 allowBuilds:
   esbuild: true
+overrides:
+  # GHSA-67mh-4wv8-2f99: @esbuild-kit/core-utils pins esbuild 0.18.20
+  # (dev-only, via drizzle-kit); force drizzle-kit's own patched line.
+  '@esbuild-kit/core-utils>esbuild': '0.25.12'

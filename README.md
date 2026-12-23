@@ -5,10 +5,10 @@
 Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It provides a clean ChatGPT-style workspace backed by your own PostgreSQL database while using authorized external cloud AI APIs for inference.
 
 - Repository: [github.com/shuvo-halder/orvyneloa-ai](https://github.com/shuvo-halder/orvyneloa-ai)
-- Homepage: [orvyneloa.omeluvo.online](https://orvyneloa.omeluvo.online)
+- Homepage: [ai.omeluvo.online](https://ai.omeluvo.online) (live 2026-12-23, mock provider only)
 - Version: `0.1.0-alpha`
 
-> **Current status (2026-12-23):** Phases 01–06 code is on `master` (foundation, auth/persistence, chat workspace, AI gateway with mock + OpenAI-compatible adapter, context/branching/export, settings/usage), plus issue-fix Batches 1–3 merged via PR #83 (High #49–#53), PR #84 (Medium #54–#65) and PR #85 (Low #66–#82, merge `0ebeed3`). 227 unit tests pass; lint/typecheck/build pass. Development proceeded **code-first** (ADR-021): live PostgreSQL/Docker verification is still pending (no clean-database migration run yet — gate issue #40), no deployment has been performed, and no external provider is verified/enabled. Remaining open work is the production batch (issues #40–#47: live DB/Docker gate, security/integration gates, production Dockerfile/compose, Nginx/HTTPS/SSE, backup/restore, release gate). See `docs/PROGRESS.md`.
+> **Current status (2026-12-23):** Phases 01–06 + issue-fix Batches 1–3 (PR #83/#84/#85) + production batch. Live-DB gate passed (PostgreSQL 16, integration 12/12, authenticated E2E 8/8, 227 unit tests). **Deployed mock-only at https://ai.omeluvo.online** (Caddy + Let's Encrypt on the Omeluvo VPS, coexists with Omeluvo Zone). No external provider verified/enabled yet. See `docs/PROGRESS.md`.
 
 Orvyneloa does **not** run local language models. When an external provider is enabled, the selected conversation context is transmitted to that provider. Orvyneloa is not an offline or fully private system.
 
@@ -108,7 +108,7 @@ Server environment is validated with Zod (`src/lib/validation/env.ts`); producti
 | `master` | Phases 00–06 code + issue-fix Batches 1–3 (PR #83/#84/#85) |
 | `fix-*` / `feat/phase-*` | Merged fix/phase branches — kept as history |
 
-Next is the production batch (Phase 07/08, issues #40–#47). Authenticated E2E specs exist but are gated on a test database (issue #33, gate #40).
+Production batch done and deployed (2026-12-23); authenticated E2E executed live 8/8. Remaining: provider enablement, off-VPS backups, formal release tag.
 
 ## Free-Only Policy
 
@@ -125,7 +125,7 @@ See `docs/PROVIDERS.md` and `docs/SECURITY.md`.
 
 ## Production Deployment (Target)
 
-Docker Compose with `orvyneloa-app`, `orvyneloa-db`, and `orvyneloa-nginx` where a dedicated reverse proxy is required. PostgreSQL stays on a private Docker network with no public port. Production deployment is Phase 07 work — see `docs/DEPLOYMENT.md`. No deployment has been performed yet.
+Docker Compose with `orvyneloa-app`, `orvyneloa-db`, and `orvyneloa-nginx` where a dedicated reverse proxy is required. PostgreSQL stays on a private Docker network with no public port. Deployed 2026-12-23 at ai.omeluvo.online via the existing Caddy edge (prebuilt standalone bundle, disk-constrained VPS) — see `docs/DEPLOYMENT.md` section 20. The Dockerfile/compose/Nginx path above is the canonical build for a host with disk headroom.
 
 ## Documentation Index
 

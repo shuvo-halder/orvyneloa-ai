@@ -593,3 +593,44 @@ installed, E2E 4 passed + 4 gated-skipped. Authenticated execution
 against a live DB NOT run (gate #40); issue #33 remains open for that
 execution. Next: production P0 #40-#47 (owner inputs: VPS, domain/DNS,
 provider keys).
+
+## 2026-12-23 — Production batch + deploy (#33, #40–#47)
+
+Local gate first (owner: local Postgres, deploy after; then owner
+updated: deploy to ai.omeluvo.online on VPS 40.121.6.90 with SSL).
+PostgreSQL 16.16 in the dev VM (apt; embedded PG19 used first, then
+re-done clean on 16 to match the production image): migrations
+0000–0008 on a clean DB, admin provision, integration suite expanded
+to 12 tests (ownership, 0008 partial-index conflict, transaction
+rollback, rate-limit enforcement, free-only fail-closed, settings
+consent persistence, admin idempotency, restart persistence) — 12/12
+pass. Authenticated E2E executed live: 8/8 pass after fixing three
+real bugs it found (New-chat during sidebar loading created a mock
+conversation; temp-id remap closure read the reassigned assistantId
+so the reply path went empty; initial-load race could overwrite the
+sent turn) plus dev-CSP unsafe-eval. Backup/restore scripts verified
+(90KB dump, isolated restore 20 conversations/42 messages, production
+overwrite guard refuses). Security: app-level headers (CSP/HSTS/
+frame-ancestors), .gitignore .env uncommented, dependency audit
+1 moderate dev-only esbuild (GHSA-67mh-4wv8-2f99) fixed via pnpm
+override — audit clean (prod + all). Production Dockerfile
+(multi-stage, standalone, non-root), docker-compose.prod.yml
+(private DB, healthchecks, limits, log rotation), nginx HTTPS/SSE
+config, dependency-free migrate/provision scripts (pg + node:crypto
+only; scrypt params match Better Auth, login verified). Standalone
+RSS ~118MB locally; unit 227/227, typecheck/lint/build pass.
+
+Deploy: DNS ai.omeluvo.online already pointed at 40.121.6.90; host
+key fingerprint matched. VPS /var 78% full (1.9G free) so the
+prebuilt standalone bundle (65MB, 16MB tar) was transferred to
+/opt/orvyneloa and run in node:24-alpine + postgres:16-alpine
+(private internal network; app joined omeluvo-zone_proxy for Caddy).
+Migrations + admin (samshuvo00@gmail.com) provisioned on VPS;
+ADMIN_* removed from .env after. Caddyfile backed up
+(Caddyfile.bak-20261223), ai.omeluvo.online site added (SSE
+flush_interval -1, no encode on /api/*), validated + reloaded with
+zone.omeluvo.online staying 200. Let's Encrypt cert issued
+(expires 2027-03-23). Live verified: /login 200, /api/health ok,
+admin login, mock SSE chat (message.created/delta/usage/done),
+container restart persistence, app ~60MiB / db ~67MiB RAM,
+/var 81% after deploy. Mock provider only; no external keys.
