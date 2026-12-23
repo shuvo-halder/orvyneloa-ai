@@ -77,16 +77,47 @@ export function isJsonMediaType(contentType: string | null | undefined): boolean
   return contentType.split(";")[0]?.trim().toLowerCase() === "application/json";
 }
 
+
+/** Read a request body, aborting as soon as maxBytes is exceeded. */
+export async function readBodyWithCap(request: Request, maxBytes: number): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new HttpError("PAYLOAD_TOO_LARGE", "Request body is too large.", 413);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(merged);
+}
+
 export async function readJsonBody(request: Request, maxBytes = 32_768): Promise<unknown> {
   const contentLength = Number(request.headers.get("content-length") ?? 0);
   if (contentLength > maxBytes) {
     throw new HttpError("PAYLOAD_TOO_LARGE", "Request body is too large.", 413);
   }
 
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) {
-    throw new HttpError("PAYLOAD_TOO_LARGE", "Request body is too large.", 413);
-  }
+  // Issue #59: stream-read with a hard byte cap. request.text()
+  // would buffer a multi-GB chunked body fully before the limit
+  // could apply (Content-Length is absent/lying for chunked).
+  const text = await readBodyWithCap(request, maxBytes);
   if (!text.trim()) return {};
 
   // Issue #15: a non-empty JSON body must declare the JSON media

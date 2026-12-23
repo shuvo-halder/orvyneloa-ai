@@ -1,7 +1,11 @@
 import { errorResponse, handleApiError, requireApiUser } from "@/lib/api/http";
 import { getDb } from "@/lib/db/client";
 import { getOwnedConversation } from "@/lib/db/repositories/conversations";
-import { getActiveBranchMessages, listConversationMessages } from "@/lib/db/repositories/messages";
+import {
+  getActiveBranchMessagesPage,
+  listConversationMessagesPage,
+  type MessagePageCursor,
+} from "@/lib/db/repositories/messages";
 import {
   CONVERSATION_EXPORT_RATE_LIMIT,
   consumeRateLimit,
@@ -89,7 +93,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
     // --- JSON: stream the complete tree in pages ---
     if (formatParam === "json") {
-      const all = await listConversationMessages(db, user.id, parsed.data);
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
@@ -116,11 +119,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                 })},\n  "messages": [`,
             );
 
+            // Issue #58: keyset-page from the DB, never load all rows.
             let first = true;
-            for (let offset = 0; offset < all.length; offset += EXPORT_PAGE_SIZE) {
+            let cursor: MessagePageCursor | null = null;
+            for (;;) {
               if (closed) break;
-              const page = all.slice(offset, offset + EXPORT_PAGE_SIZE);
-              for (const m of page.map(toExportMessage)) {
+              const pageRows = await listConversationMessagesPage(
+                db,
+                user.id,
+                parsed.data,
+                cursor,
+                EXPORT_PAGE_SIZE,
+              );
+              if (pageRows.length === 0) break;
+              for (const m of pageRows.map(toExportMessage)) {
                 if (closed) break;
                 push(
                   `${first ? "" : ","}\n${JSON.stringify({
@@ -137,6 +149,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
                 );
                 first = false;
               }
+              const lastRow = pageRows.at(-1);
+              if (!lastRow || pageRows.length < EXPORT_PAGE_SIZE) break;
+              cursor = { createdAt: lastRow.createdAt, id: lastRow.id };
             }
             push(`\n  ]\n}\n`);
           } catch (error) {
@@ -169,7 +184,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
 
     // --- Markdown: stream the active branch in pages ---
-    const active = await getActiveBranchMessages(db, user.id, parsed.data);
+    const firstPage = await getActiveBranchMessagesPage(db, user.id, parsed.data, 0, EXPORT_PAGE_SIZE);
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -189,17 +204,24 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
             `# ${title}\n\n` +
               `- Conversation ID: ${exportConversation.id}\n` +
               `- Exported: ${exportedAt}\n` +
-              `- Active branch messages: ${active.length}\n`,
+              `- Active branch messages: ${firstPage.total}\n`,
           );
           if (exportConversation.systemPrompt?.trim()) {
             push(`\n## Conversation system prompt\n\n${exportConversation.systemPrompt.trim()}\n`);
           }
           push(`\n---\n`);
 
-          for (let offset = 0; offset < active.length; offset += EXPORT_PAGE_SIZE) {
-            if (closed) break;
-            const page = active.slice(offset, offset + EXPORT_PAGE_SIZE).map(toExportMessage);
-            for (const m of page) {
+          // Issue #58: page the active branch from the DB.
+          let pageRows = firstPage.rows;
+          for (let offset = 0; ; offset += EXPORT_PAGE_SIZE) {
+            if (closed || pageRows.length === 0) break;
+            if (offset > 0) {
+              pageRows = (
+                await getActiveBranchMessagesPage(db, user.id, parsed.data, offset, EXPORT_PAGE_SIZE)
+              ).rows;
+              if (pageRows.length === 0) break;
+            }
+            for (const m of pageRows.map(toExportMessage)) {
               if (closed) break;
               push(`\n## ${roleHeading(m)}\n\n${m.content || "_(empty)_"}\n`);
               if (m.status !== "completed") push(`\n_(status: ${m.status})_\n`);

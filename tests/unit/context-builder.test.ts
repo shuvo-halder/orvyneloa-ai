@@ -110,3 +110,14 @@ describe("buildContext determinism and boundaries (MN-P05-001)", () => {
     );
   });
 });
+
+describe("estimateTokens script awareness (issue #57)", () => {
+  it("does not under-budget CJK/Bengali by ~3x", () => {
+    // 10,000 CJK chars must estimate near/above 10,000 tokens, not 3,125.
+    expect(estimateTokens("漢".repeat(10_000))).toBeGreaterThanOrEqual(10_000);
+    expect(estimateTokens("আ".repeat(1_000))).toBeGreaterThanOrEqual(1_000);
+    // ASCII stays in the previous ballpark.
+    expect(estimateTokens("a".repeat(4_000))).toBeLessThan(2_000);
+    expect(estimateTokens("a".repeat(4_000))).toBeGreaterThan(1_000);
+  });
+});

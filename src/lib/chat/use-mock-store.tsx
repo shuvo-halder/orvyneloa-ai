@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 
+import { CLEAR_MOCK_DATA_EVENT } from "./clear-browser-data";
 import {
   MOCK_STORAGE_KEY,
   createSeedState,
@@ -89,6 +90,17 @@ function loadFromStorageOnce() {
 }
 
 let storageLoaded = false;
+
+/** Issue #60: reset the singleton so cleared chats cannot resurrect. */
+export function resetMockStore(): void {
+  currentSnapshot = seedSnapshot;
+  storageLoaded = false;
+  notify();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener(CLEAR_MOCK_DATA_EVENT, resetMockStore);
+}
 
 function writeState(next: MockState) {
   currentSnapshot = serializeMockState(next);

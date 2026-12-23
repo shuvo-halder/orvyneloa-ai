@@ -24,7 +24,12 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+// Issue #65: in-memory fallback when localStorage writes throw —
+// snapshot() re-reads storage, so without this the toggle was dead.
+let memoryTheme: ThemePreference | null = null;
+
 function readStoredTheme(): ThemePreference {
+  if (memoryTheme) return memoryTheme;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw === "light" || raw === "dark" || raw === "system") return raw;
@@ -77,6 +82,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [resolvedTheme]);
 
   const setTheme = useCallback((next: ThemePreference) => {
+    memoryTheme = next;
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {

@@ -56,3 +56,33 @@ describe("readJsonBody media-type enforcement (issue #15)", () => {
     await expect(readJsonBody(requestWith("", "text/plain"))).resolves.toEqual({});
   });
 });
+
+describe("readJsonBody streaming cap (issue #59)", () => {
+  it("rejects an oversized chunked body with 413 without Content-Length", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"a":"' + "x".repeat(5000)));
+        controller.enqueue(new TextEncoder().encode('"}'));
+        controller.close();
+      },
+    });
+    const request = new Request("http://localhost/api/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: stream,
+      // @ts-expect-error duplex required by Node fetch for stream bodies
+      duplex: "half",
+    });
+    await expect(readJsonBody(request, 1024)).rejects.toMatchObject({ status: 413 });
+  });
+
+  it("still parses a body exactly at the cap", async () => {
+    const body = JSON.stringify({ a: "x".repeat(100) });
+    const request = new Request("http://localhost/api/test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    });
+    await expect(readJsonBody(request, body.length)).resolves.toEqual({ a: "x".repeat(100) });
+  });
+});

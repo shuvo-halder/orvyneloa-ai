@@ -471,7 +471,9 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   }
 
   async function handleSend(content: string) {
-    if (streaming) return;
+    // Issue #62: never send while the initial load is in flight —
+    // its replace would swallow the optimistic/streamed reply.
+    if (streaming || loading) return;
     const selection = readModelSelection();
     const tempUserId = `tmp-${crypto.randomUUID()}`;
     const tempAssistantId = `tmp-${crypto.randomUUID()}`;
@@ -861,6 +863,8 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
 
   return (
     <div className="flex h-full flex-col">
+      {/* Issue #61: notice and toolbar are independent — the notice
+          must never hide Export/Summarize, and it is dismissible. */}
       {contextNotice ? (
         <p
           role="note"
@@ -873,9 +877,17 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
             className="font-medium text-primary underline-offset-4 hover:underline"
           >
             Reset context
+          </button>{" "}
+          <button
+            type="button"
+            onClick={() => setContextNotice(null)}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Dismiss
           </button>
         </p>
-      ) : (
+      ) : null}
+      {
         <div className="mx-auto mt-3 flex w-[min(100%-2rem,48rem)] flex-wrap items-center justify-end gap-1">
           <a
             href={`/api/conversations/${encodeURIComponent(conversationId)}/export?format=markdown`}
@@ -910,7 +922,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
             Reset context
           </button>
         </div>
-      )}
+      }
       <MessageList
         messages={displayedMessages}
         loading={loading}
@@ -972,6 +984,8 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
         onSend={handleSend}
         streaming={streaming}
         onStop={handleStop}
+        disabled={loading}
+        disabledReason={loading ? "Loading conversation…" : undefined}
         placeholder="Message Orvyneloa…"
       />
     </div>

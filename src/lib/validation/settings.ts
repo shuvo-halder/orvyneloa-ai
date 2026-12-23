@@ -35,7 +35,11 @@ export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
 export type SettingsPatch = Omit<
   UpdateSettingsInput,
   "confirmFreeOnlyDisable" | "confirmFallbackConsent"
->;
+> & {
+  /** Issue #54: server-set audit timestamps, persisted by upsertSettings. */
+  fallbackConsentedAt?: Date;
+  freeOnlyDisabledConfirmedAt?: Date;
+};
 
 /**
  * Pure validation of a settings patch beyond schema shape:
