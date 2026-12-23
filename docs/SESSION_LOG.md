@@ -567,3 +567,29 @@ High severity only):
 ### Remaining Work
 
 - Next batch: docs/test #48/#33, then production P0 #40–#47.
+
+## 2026-12-23 — Docs/test batch: stale status snapshots (#48)
+
+Refreshed README, AGENTS.md current-state, docs/PROGRESS.md (rewritten
+snapshot), docs/HANDOVER.md (header, phase/gate, remaining work,
+verification, blockers, git/task status, next task), docs/KNOWN_ISSUES.md
+(KI-006/007/012 FIXED, KI-010/KI-011 updated, KI-002/KI-004 gate notes),
+docs/TASKS.md (header + footer count 20 TODO → 14 TODO) and CHANGELOG
+Unreleased. Current truth recorded: Phases 01–06 code on master in
+REVIEW, Batches 1–3 merged (PR #83/#84/#85, merge 0ebeed3), 227 unit
+tests, migrations through 0008, remaining production #40–#47, live
+DB/Docker verification pending (ADR-021, gate #40), no deployment, no
+license, no external provider verified. Historical entries untouched.
+
+## 2026-12-23 — Docs/test batch: authenticated E2E gated specs (#33)
+
+Added `tests/e2e/authenticated-flow.spec.ts` (login, new chat, mock
+streaming, persistence reload, edit/regenerate branching, Markdown
+export download, settings pages), gated on E2E_ADMIN_EMAIL/
+E2E_ADMIN_PASSWORD so it skips cleanly without a test DB; run
+instructions + evidence in docs/TESTING.md section 19. Verified in
+this VM: unit 227/227, typecheck/lint/build pass, Playwright Chromium
+installed, E2E 4 passed + 4 gated-skipped. Authenticated execution
+against a live DB NOT run (gate #40); issue #33 remains open for that
+execution. Next: production P0 #40-#47 (owner inputs: VPS, domain/DNS,
+provider keys).

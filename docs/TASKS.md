@@ -1,8 +1,8 @@
 # Orvyneloa — Authoritative Task Inventory
 
 - Version: `0.1.0-alpha`
-- Last updated: 2026-12-09
-- Phase: 00 — Planning and Documentation
+- Last updated: 2026-12-23 (status counts re-derived; Phases 02–06 code on `master` in REVIEW, issue-fix Batches 1–3 merged PR #83/#84/#85; remaining production work tracked as GitHub issues #40–#47)
+- Phase: 06 code-complete (REVIEW); Phase 07/08 not started
 - Status summary: **24 DONE, 0 IN_PROGRESS, 38 REVIEW, 14 TODO, 4 BLOCKED, 16 DEFERRED**
 - Active task inventory: **80**
 - Deferred backlog: **16**
@@ -1134,4 +1134,4 @@ These tasks are explicitly outside the MVP. They are tracked so future agents do
 | **Active tasks** | **80** |
 | **Total tracked** | **96** |
 
-Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 38 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008 and MN-P06-001…006 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 20 TODO. The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.
+Active MVP completion is derived from the 80 Phase 00–08 tasks: 24 DONE (18 Phase 00 + MN-P01-001…006), 38 REVIEW (MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008 and MN-P06-001…006 code-complete, live DB/authenticated verification pending per ADR-021), 4 BLOCKED (MN-P01-007, MN-P01-008, MN-P02-008, MN-P02-009), 14 TODO (Phase 07: 9, Phase 08: 5). The 16 deferred tasks are excluded from MVP completion and must not be implemented without explicit approval.

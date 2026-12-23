@@ -8,7 +8,7 @@ Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It pro
 - Homepage: [orvyneloa.omeluvo.online](https://orvyneloa.omeluvo.online)
 - Version: `0.1.0-alpha`
 
-> **Current status:** Phases 01–03 are merged on `master`: Next.js 16.5.1 foundation, authentication/guards/rate-limiting and conversation/message persistence APIs (Phase 02), and the chat workspace UI with a localStorage mock path (Phase 03) — build, lint, typecheck, 55 unit tests and 3 E2E tests pass. Development is proceeding **code-first** (ADR-021): live PostgreSQL/Docker verification is blocked because Docker/PostgreSQL are not installed on the current low-end development PC (see `docs/PROGRESS.md`, `docs/KNOWN_ISSUES.md`). External AI providers are not yet integrated (Phase 04 next).
+> **Current status (2026-12-23):** Phases 01–06 code is on `master` (foundation, auth/persistence, chat workspace, AI gateway with mock + OpenAI-compatible adapter, context/branching/export, settings/usage), plus issue-fix Batches 1–3 merged via PR #83 (High #49–#53), PR #84 (Medium #54–#65) and PR #85 (Low #66–#82, merge `0ebeed3`). 227 unit tests pass; lint/typecheck/build pass. Development proceeded **code-first** (ADR-021): live PostgreSQL/Docker verification is still pending (no clean-database migration run yet — gate issue #40), no deployment has been performed, and no external provider is verified/enabled. Remaining open work is the production batch (issues #40–#47: live DB/Docker gate, security/integration gates, production Dockerfile/compose, Nginx/HTTPS/SSE, backup/restore, release gate). See `docs/PROGRESS.md`.
 
 Orvyneloa does **not** run local language models. When an external provider is enabled, the selected conversation context is transmitted to that provider. Orvyneloa is not an offline or fully private system.
 
@@ -25,7 +25,7 @@ Orvyneloa does **not** run local language models. When an external provider is e
 
 - TypeScript (strict), Next.js 16 App Router, React 19
 - Tailwind CSS 4 and shadcn/ui
-- Vercel AI SDK (planned integration, Phase 04)
+- Vercel AI SDK (OpenAI-compatible adapter integrated Phase 04; external providers disabled until verified)
 - PostgreSQL and Drizzle ORM
 - Better Auth
 - Zod
@@ -39,7 +39,7 @@ Orvyneloa does **not** run local language models. When an external provider is e
 ```text
 src/app/                    Next.js routes and pages
 src/components/             UI (chat, sidebar, settings, ui primitives)
-src/lib/ai/                 Provider gateway (Phase 04)
+src/lib/ai/                 Provider gateway, router, context, streaming
 src/lib/auth/               Better Auth integration and guards
 src/lib/db/                 Drizzle schema, client, repositories
 src/lib/security/           Rate limiting, origin checks, redaction
@@ -50,7 +50,6 @@ tests/unit/                 Vitest unit tests
 tests/integration/          Database integration tests (require a DB)
 tests/e2e/                  Playwright tests
 scripts/                    Provisioning, backup, restore scripts
-nginx/                      Reverse proxy configuration (Phase 07)
 docs/                       Authoritative project documentation
 ```
 
@@ -100,17 +99,16 @@ docker compose config
 5. Generate a strong `BETTER_AUTH_SECRET`; do not reuse example values.
 6. Keep `FREE_ONLY_DEFAULT=true` and external providers disabled until verified.
 
-Server environment is validated with Zod (`src/lib/validation/env.ts` on the Phase 02+ branches); production refuses placeholder secrets, weak auth secrets, insecure cookies, and incomplete provider configuration. See `.env.example` for the full variable list and `docs/DEPLOYMENT.md` for guidance.
+Server environment is validated with Zod (`src/lib/validation/env.ts`); production refuses placeholder secrets, weak auth secrets, insecure cookies, and incomplete provider configuration. See `.env.example` for the full variable list and `docs/DEPLOYMENT.md` for guidance.
 
 ## Branches
 
 | Branch | Contents |
 |---|---|
-| `master` | Phases 00–03 merged (foundation, auth/persistence APIs, chat workspace UI) |
-| `feat/phase-02-auth-persistence` | Merged via PR #1 — kept as history |
-| `feat/phase-03-chat-workspace` | Merged via PR #2 — kept as history |
+| `master` | Phases 00–06 code + issue-fix Batches 1–3 (PR #83/#84/#85) |
+| `fix-*` / `feat/phase-*` | Merged fix/phase branches — kept as history |
 
-Development continues on a new feature branch per phase, committed per task and merged by the owner. Next is Phase 04 (AI gateway) on `feat/phase-04-ai-gateway`.
+Next is the production batch (Phase 07/08, issues #40–#47). Authenticated E2E specs exist but are gated on a test database (issue #33, gate #40).
 
 ## Free-Only Policy
 

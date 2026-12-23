@@ -6,11 +6,12 @@ This file is the concise operating contract for every AI coding agent. Detailed 
 
 ## Current Repository State
 
-- Version: `0.1.0-alpha`
-- Phase: Phase 06 — Settings and Usage (code-first per ADR-021; MN-P06-001…006 REVIEW). MN-P05-001…008 REVIEW, MN-P04-001…009 REVIEW, MN-P03-001…008 REVIEW, MN-P02-001…007 REVIEW, MN-P02-008/009 BLOCKED; MN-P01-001…006 DONE, MN-P01-007/008 BLOCKED.
-- Application implementation: foundation + Phase 02 auth/persistence + Phase 03 chat workspace UI + Phase 04 AI gateway + Phase 05 context/advanced chat (budgeting/truncation notices/reset, opt-in local summarization, branching/edit/regenerate, Markdown/JSON export, retry policy/recovery-on-read) + Phase 06 settings/usage (full settings persistence/API/UI, provider/model management with consent and pricing verification, prompt/limit controls, usage overview, data export/deletion). Builds and unit/E2E tests pass without a DB; no live DB verification yet (owner's low-end PC has no Docker/PostgreSQL; ADR-021). The project was renamed from the original codename to Orvyneloa everywhere (public name, code, docs, Docker/env, UI strings, storage keys) in issue #34; historical session-log entries retain the old name.
-- Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE).
-- Git: `master` contains merged Phases 00–03 + Orvyneloa README (`7656e04`, pushed); active branch `feat/phase-06-settings-usage` with per-task commits. Do not push or merge without owner instruction (phase-complete push is the current instruction).
+- Version: `0.1.0-alpha` (no license selected; not deployed)
+- Phase: Phases 01–06 code-complete on `master` in REVIEW (code-first per ADR-021; live DB verification pending). MN-P02-001…007, MN-P03-001…008, MN-P04-001…009, MN-P05-001…008, MN-P06-001…006 REVIEW; MN-P01-007/008, MN-P02-008/009 BLOCKED; Phases 07 (production) and 08 (release) not started.
+- Issue-fix batches merged 2026-12-23: Batch 1 High #49–#53 (PR #83), Batch 2 Medium #54–#65 (PR #84), Batch 3 Low #66–#82 (PR #85, merge `0ebeed3`). Migrations run through `drizzle/0008_one_active_assistant.sql`. 227 unit tests pass; lint/typecheck/build pass. Authenticated E2E specs are gated on a test DB (issue #33).
+- Remaining open GitHub work: production issues #40–#47 only (plus #33 execution, which waits on gate #40). No external provider verified/enabled; no deployment performed.
+- Phase 00: approved by the owner on 2026-12-09 (`MN-P00-018` DONE). Project renamed ModelNest → Orvyneloa everywhere in issue #34; historical session-log entries retain the old name.
+- Git: work on a dedicated branch per batch/phase, commit per issue/step, push + PR + merge only with owner instruction (owner approved step-by-step issue fixing 2026-12-23).
 - Read `node_modules/next/dist/docs/` before writing Next.js code; this Next.js version (16.5.1) has breaking changes from older versions.
 
 Authoritative live state is in `docs/PROGRESS.md` and `docs/HANDOVER.md`.
@@ -205,8 +206,7 @@ The next agent must not need this chat transcript or hidden reasoning. Documenta
 - Include task IDs when practical.
 - Do not force push, destructively reset, or overwrite user work.
 - Do not initialize Git, commit, or push without user authorization.
-- The repository is currently not a Git repository.
-- Owner workflow (2026-12-10): develop on a dedicated feature branch per phase (currently `feat/phase-06-settings-usage`, branched from `feat/phase-05-context-advanced`); commit after each completed task/step on that branch; push when the phase is complete (owner instruction); the owner merges later.
+- Owner workflow: dedicated branch per phase/batch; commit after each completed task/issue; push/PR/merge per owner instruction.
 
 ## Out of Scope for the MVP
 
