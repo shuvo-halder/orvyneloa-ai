@@ -138,3 +138,8 @@ Detailed issues: `docs/KNOWN_ISSUES.md`.
 5. Record actual results; move REVIEW tasks → DONE only with live evidence.
 
 Do not claim release readiness until the clean-database migration gate passes.
+
+
+## 2026-12-23 — High-severity issue batch #49–#53
+
+Fixed on branch `fix-high-issues-49-53` (one commit per issue): SSRF DNS check + bracketed IPv6 (#49), DB one-active-assistant unique index migration `0008` + mid-stream branch/reset guard (#50), finalize/usage on all post-creation error paths + stale-pending reconciliation (#51), providers settings confirmations (#52), stream abort + workspace keying (#53). Unit tests 216/216, typecheck/lint/build pass. Live DB migration execution NOT verified (no Docker/PostgreSQL in the fixing VM). Next: Medium batch #54–#65.

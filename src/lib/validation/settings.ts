@@ -78,3 +78,21 @@ export function resolveUsageWindow(
   if (from > to) from = new Date(to.getTime());
   return { from, to };
 }
+
+/**
+ * Build the PATCH body for a routing-policy toggle (issue #52):
+ * disabling free-only / enabling fallback carry their required
+ * confirmation flags, so settings pages cannot forget them and
+ * 422. Callers still confirm with the user first.
+ */
+export function routingSettingsPatch(
+  field: "freeOnly" | "fallbackEnabled",
+  next: boolean,
+): UpdateSettingsInput {
+  if (field === "freeOnly") {
+    return next ? { freeOnly: true } : { freeOnly: false, confirmFreeOnlyDisable: true };
+  }
+  return next
+    ? { fallbackEnabled: true, confirmFallbackConsent: true }
+    : { fallbackEnabled: false };
+}

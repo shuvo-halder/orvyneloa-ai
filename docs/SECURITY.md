@@ -192,7 +192,7 @@ Future runtime credential editing would require authenticated encryption with a 
 - Redirects from provider endpoints are disabled or tightly restricted.
 - Private, loopback, link-local, and metadata-service address ranges are blocked if any dynamic resolution is introduced.
 - Provider responses cannot instruct the app to fetch arbitrary URLs.
-- DNS rebinding risk is documented; fixed allowlists and no user URLs reduce exposure.
+- Allowlisted hostnames are DNS-checked before every provider request/redirect hop (issue #49): all resolved addresses must be public, lookup failure fails closed, and bracketed IPv6 literals are normalized before the IP check. Residual risk: fetch re-resolves DNS, so a TTL-0 rebinding TOCTOU window remains until address pinning via a custom agent is implemented.
 - Host-level egress restriction is optional defense-in-depth, not a substitute for application allowlists.
 
 ## 14. Rate Limiting and Abuse Control

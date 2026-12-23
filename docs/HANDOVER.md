@@ -1,6 +1,6 @@
 # Orvyneloa — Handover
 
-- **Last updated:** 2026-12-10 11:10 UTC
+- **Last updated:** 2026-12-23 (High issue batch #49–#53; see SESSION_LOG tail — older state text below is partly stale, tracked as issue #48)
 - **Version:** `0.1.0-alpha`
 - **Current phase:** Phase 06 — Settings and Usage (code-first, ADR-021)
 - **Active task:** none — MN-P06-001…006 REVIEW, MN-P02-008/009 BLOCKED

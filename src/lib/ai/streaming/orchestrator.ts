@@ -29,11 +29,13 @@ import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
 import { getOwnedConversation } from "@/lib/db/repositories/conversations";
 import {
+  ActiveStreamConflictError,
   createAssistantMessage,
   createUserMessage,
   finalizeAssistantMessage,
   findAssistantReplyForUserMessage,
   findUserMessageByIdempotencyKey,
+  forceSetActiveLeafMessage,
   getActiveBranchMessages,
   getMessagePath,
   getOwnedMessageById,
@@ -435,13 +437,24 @@ function createAdapterFor(target: ResolvedTarget): ProviderAdapter {
         422,
       );
     }
-    return createOpenAICompatibleAdapter({
-      baseURL: env.OPENAI_COMPATIBLE_BASE_URL ?? "",
-      apiKey: env.OPENAI_COMPATIBLE_API_KEY ?? "",
-      allowedHosts: env.OPENAI_COMPATIBLE_ALLOWED_HOSTS.split(",").map((h) => h.trim()),
-      // Issue #22: honor PROVIDER_REQUEST_TIMEOUT_MS (was parsed but unused).
-      requestTimeoutMs: env.PROVIDER_REQUEST_TIMEOUT_MS,
-    });
+    try {
+      return createOpenAICompatibleAdapter({
+        baseURL: env.OPENAI_COMPATIBLE_BASE_URL ?? "",
+        apiKey: env.OPENAI_COMPATIBLE_API_KEY ?? "",
+        allowedHosts: env.OPENAI_COMPATIBLE_ALLOWED_HOSTS.split(",").map((h) => h.trim()),
+        // Issue #22: honor PROVIDER_REQUEST_TIMEOUT_MS (was parsed but unused).
+        requestTimeoutMs: env.PROVIDER_REQUEST_TIMEOUT_MS,
+      });
+    } catch {
+      // Issue #51: invalid provider config (e.g. host not on the
+      // allowlist) is a typed orchestrator error, not a plain Error
+      // that escapes finalize/usage cleanup. Details stay server-side.
+      throw new OrchestratorError(
+        "PROVIDER_CONFIG_INVALID",
+        "The external provider configuration is invalid.",
+        422,
+      );
+    }
   }
   throw new OrchestratorError("PROVIDER_DISABLED", "Unknown provider.", 422);
 }
@@ -674,35 +687,55 @@ export async function executeChatTurn(
     return { status: "failed" };
   }
 
-  let assistant: MessageRow = await createAssistantMessage(db, input.userId, {
-    conversationId: input.conversationId,
-    parentMessageId: userMessage.id,
-    providerId: target.providerDbId,
-    modelId: target.modelDbId,
-    providerSlug: target.definition.providerSlug,
-    modelKey: target.definition.modelKey,
-    idempotencyKey: input.assistantIdempotencyKey ?? null,
-  });
-  await transitionAssistantMessage(db, input.userId, assistant.id, "streaming");
-
-  await emit({
-    type: "message.created",
-    conversationId: input.conversationId,
-    userMessageId: userMessage.id,
-    assistantMessageId: assistant.id,
-  });
-  await emit({
-    type: "assistant.started",
-    assistantMessageId: assistant.id,
-    provider: target.definition.providerSlug,
-    model: target.definition.modelKey,
-  });
-
+  let assistant: MessageRow;
+  try {
+    assistant = await createAssistantMessage(db, input.userId, {
+      conversationId: input.conversationId,
+      parentMessageId: userMessage.id,
+      providerId: target.providerDbId,
+      modelId: target.modelDbId,
+      providerSlug: target.definition.providerSlug,
+      modelKey: target.definition.modelKey,
+      idempotencyKey: input.assistantIdempotencyKey ?? null,
+    });
+  } catch (error) {
+    if (error instanceof ActiveStreamConflictError) {
+      // Issue #50: a concurrent turn won the DB one-active-assistant
+      // index. Restore the leaf this turn's user message moved (new
+      // turns only) so the winner's branch stays active.
+      if (!input.existingUserMessageId) {
+        await forceSetActiveLeafMessage(
+          db,
+          input.conversationId,
+          previousBranch.at(-1)?.id ?? null,
+        ).catch(() => undefined);
+      }
+      throw new OrchestratorError("STREAM_ACTIVE", error.message, 409);
+    }
+    throw error;
+  }
   let outcome: StreamOutcome;
   let activeTarget: ResolvedTarget = target;
   let estimatedInputTokens = 0;
 
+  // Issue #51: EVERYTHING after assistant creation is inside this
+  // try — transition, emits, streaming, fallback — so no error path
+  // can leave a pending/streaming orphan without finalize + usage.
   try {
+    await transitionAssistantMessage(db, input.userId, assistant.id, "streaming");
+
+    await emit({
+      type: "message.created",
+      conversationId: input.conversationId,
+      userMessageId: userMessage.id,
+      assistantMessageId: assistant.id,
+    });
+    await emit({
+      type: "assistant.started",
+      assistantMessageId: assistant.id,
+      provider: target.definition.providerSlug,
+      model: target.definition.modelKey,
+    });
     // Limits/context are resolved per attempt (issue #11): a fallback
     // model with a smaller window must receive its own budget.
     // Optional summarization (MN-P05-003): only when the user enabled
@@ -934,7 +967,38 @@ export async function executeChatTurn(
       await emit({ type: "done", assistantMessageId: assistant.id, status: "failed" });
       return { status: "failed" };
     }
-    throw error;
+    // Issue #51: generic errors also finalize + log usage instead of
+    // rethrowing and orphaning the assistant in pending/streaming.
+    console.error("Chat turn failed", error instanceof Error ? error.name : "unknown");
+    await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
+      () => undefined,
+    );
+    await recordUsageLog(db, {
+      userId: input.userId,
+      conversationId: input.conversationId,
+      messageId: assistant.id,
+      requestId: input.requestId,
+      providerId: activeTarget.providerDbId,
+      modelId: activeTarget.modelDbId,
+      providerSlug: activeTarget.definition.providerSlug,
+      modelKey: activeTarget.definition.modelKey,
+      status: "failed",
+      errorCategory: "internal_error",
+      latencyMs: Date.now() - startedAt,
+    }).catch(() => undefined);
+    await Promise.resolve(
+      emit({
+        type: "error",
+        assistantMessageId: assistant.id,
+        code: "INTERNAL_ERROR",
+        message: "Something went wrong while generating the response.",
+        retryable: true,
+      }),
+    ).catch(() => undefined);
+    await Promise.resolve(
+      emit({ type: "done", assistantMessageId: assistant.id, status: "failed" }),
+    ).catch(() => undefined);
+    return { status: "failed" };
   }
 
   let finalStatus = outcome.status;
@@ -944,6 +1008,7 @@ export async function executeChatTurn(
   // reported/estimated token fields and error info on the message row
   // AND advances the conversation's active leaf to this reply, so the
   // next turn's context includes it (issue #6).
+  let finalizeFailed = false;
   await finalizeAssistantMessage(db, input.userId, assistant.id, {
     status: finalStatus,
     content: outcome.content,
@@ -970,8 +1035,15 @@ export async function executeChatTurn(
       finalStatus = row.status;
       return;
     }
+    // Issue #51: a finalize failure must not skip the usage log or
+    // leave the row streaming — mark failed best-effort, then fall
+    // through to usage + error/done events below.
     console.error("Assistant finalize failed", error instanceof Error ? error.name : "unknown");
-    throw error;
+    finalizeFailed = true;
+    finalStatus = "failed";
+    await transitionAssistantMessage(db, input.userId, assistant.id, "failed").catch(
+      () => undefined,
+    );
   });
 
   await recordUsageLog(db, {
@@ -1010,7 +1082,15 @@ export async function executeChatTurn(
     });
   }
 
-  if (finalStatus !== "completed" && outcome.error) {
+  if (finalizeFailed) {
+    await emit({
+      type: "error",
+      assistantMessageId: assistant.id,
+      code: "INTERNAL_ERROR",
+      message: "Something went wrong while saving the response.",
+      retryable: true,
+    });
+  } else if (finalStatus !== "completed" && outcome.error) {
     await emit({
       type: "error",
       assistantMessageId: assistant.id,

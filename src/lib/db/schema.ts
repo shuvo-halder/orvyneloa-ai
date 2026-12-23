@@ -226,6 +226,12 @@ export const messages = pgTable(
     index("messages_active_status_idx")
       .on(table.status)
       .where(sql`${table.status} in ('pending', 'streaming')`),
+    // Issue #50: DB-level single-active-stream invariant — at most
+    // one pending/streaming assistant per conversation, enforced
+    // atomically instead of check-then-act in the orchestrator.
+    uniqueIndex("messages_one_active_assistant_per_conversation")
+      .on(table.conversationId)
+      .where(sql`${table.role} = 'assistant' and ${table.status} in ('pending', 'streaming')`),
     index("messages_search_vector_gin_idx").using("gin", table.searchVector),
     check(
       "messages_user_content_nonempty",

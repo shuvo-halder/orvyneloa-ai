@@ -15,6 +15,28 @@ import { conversations, messages } from "@/lib/db/schema";
  */
 
 export type MessageRow = typeof messages.$inferSelect;
+
+/** Issue #50: a pending/streaming assistant already exists. */
+export class ActiveStreamConflictError extends Error {
+  constructor() {
+    super("Another response is still generating in this conversation.");
+    this.name = "ActiveStreamConflictError";
+  }
+}
+
+/** True when the error is the one-active-assistant unique index (#50). */
+export function isActiveStreamUniqueViolation(error: unknown): boolean {
+  const texts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 3 && current && typeof current === "object"; depth++) {
+    const record = current as Record<string, unknown>;
+    for (const key of ["constraint", "constraint_name", "message", "detail"]) {
+      if (typeof record[key] === "string") texts.push(record[key] as string);
+    }
+    current = record["cause"];
+  }
+  return texts.some((t) => t.includes("messages_one_active_assistant_per_conversation"));
+}
 export type MessageStatus = MessageRow["status"];
 export type MessageRole = MessageRow["role"];
 
@@ -179,21 +201,28 @@ export async function createAssistantMessage(
   await assertOwnedConversation(db, userId, input.conversationId);
   await assertParentInConversation(db, input.conversationId, input.parentMessageId ?? null);
 
-  const [row] = await db
-    .insert(messages)
-    .values({
-      conversationId: input.conversationId,
-      parentMessageId: input.parentMessageId ?? null,
-      role: "assistant",
-      content: "",
-      status: "pending",
-      providerId: input.providerId ?? null,
-      modelId: input.modelId ?? null,
-      providerSlug: input.providerSlug ?? null,
-      modelKey: input.modelKey ?? null,
-      idempotencyKey: input.idempotencyKey ?? null,
-    })
-    .returning();
+  let row: MessageRow | undefined;
+  try {
+    [row] = await db
+      .insert(messages)
+      .values({
+        conversationId: input.conversationId,
+        parentMessageId: input.parentMessageId ?? null,
+        role: "assistant",
+        content: "",
+        status: "pending",
+        providerId: input.providerId ?? null,
+        modelId: input.modelId ?? null,
+        providerSlug: input.providerSlug ?? null,
+        modelKey: input.modelKey ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
+      })
+      .returning();
+  } catch (error) {
+    // Issue #50: lost the concurrent-turn race at the DB index.
+    if (isActiveStreamUniqueViolation(error)) throw new ActiveStreamConflictError();
+    throw error;
+  }
 
   return row as MessageRow;
 }
@@ -309,6 +338,11 @@ export async function setActiveLeafMessage(
   leafMessageId: string,
 ): Promise<MessageRow> {
   await assertOwnedConversation(db, userId, conversationId);
+  // Issue #50: switching branch mid-stream would be undone by the
+  // in-flight finalize overwriting the leaf.
+  if (await hasActiveStreamingAssistant(db, conversationId)) {
+    throw new ActiveStreamConflictError();
+  }
 
   const [leaf] = await db.select().from(messages).where(eq(messages.id, leafMessageId)).limit(1);
   if (!leaf || leaf.conversationId !== conversationId) {
@@ -321,6 +355,22 @@ export async function setActiveLeafMessage(
     .where(eq(conversations.id, conversationId));
 
   return leaf;
+}
+
+/**
+ * Unconditionally restore a conversation's active leaf (issue #50
+ * conflict rollback: a losing concurrent turn must not leave the
+ * leaf pointing at its orphaned user message).
+ */
+export async function forceSetActiveLeafMessage(
+  db: Db,
+  conversationId: string,
+  leafMessageId: string | null,
+): Promise<void> {
+  await db
+    .update(conversations)
+    .set({ activeLeafMessageId: leafMessageId, updatedAt: new Date() })
+    .where(eq(conversations.id, conversationId));
 }
 
 /** Load one message owned (via its conversation) by the user. */
@@ -456,11 +506,22 @@ export async function transitionAssistantMessage(
   return row as MessageRow;
 }
 
+/** Terminal status a stale active assistant reconciles to (issue #51). */
+export function staleReconcileTargetStatus(
+  status: MessageStatus,
+): "interrupted" | "failed" | null {
+  if (status === "streaming") return "interrupted";
+  if (status === "pending") return "failed";
+  return null;
+}
+
 /**
- * Reconcile stale `streaming` messages to `interrupted` (MN-P04-007).
- * A stream still marked streaming long after its last update belongs
- * to a dead request/process; partial content is preserved and the
- * message is never marked completed.
+ * Reconcile stale `streaming` messages to `interrupted` and stale
+ * `pending` messages to `failed` (MN-P04-007, issue #51: pending
+ * orphans previously blocked the conversation forever). A message
+ * still active long after its last update belongs to a dead
+ * request/process; partial content is preserved and the message is
+ * never marked completed.
  */
 export async function reconcileStaleStreamingMessages(
   db: Db,
@@ -469,21 +530,33 @@ export async function reconcileStaleStreamingMessages(
 ): Promise<number> {
   const cutoff = new Date(now.getTime() - olderThanMinutes * 60 * 1000);
   const stale = await db
-    .select({ id: messages.id })
+    .select({ id: messages.id, status: messages.status })
     .from(messages)
-    .where(and(eq(messages.status, "streaming"), lt(messages.updatedAt, cutoff)));
+    .where(
+      and(
+        eq(messages.role, "assistant"),
+        inArray(messages.status, ["pending", "streaming"]),
+        lt(messages.updatedAt, cutoff),
+      ),
+    );
 
   if (stale.length === 0) return 0;
 
-  const ids = stale.map((row) => row.id);
-  await db
-    .update(messages)
-    .set({ status: "interrupted", errorCategory: "stream_interrupted", updatedAt: now })
-    // Re-assert streaming in the UPDATE itself (issue #25): a message
-    // that completed after selection must not be clobbered.
-    .where(and(inArray(messages.id, ids), eq(messages.status, "streaming")));
-
-  return ids.length;
+  let reconciled = 0;
+  for (const from of ["streaming", "pending"] as const) {
+    const ids = stale.filter((row) => row.status === from).map((row) => row.id);
+    if (ids.length === 0) continue;
+    const to = staleReconcileTargetStatus(from);
+    if (!to) continue;
+    await db
+      .update(messages)
+      .set({ status: to, errorCategory: "stream_interrupted", updatedAt: now })
+      // Re-assert the source status in the UPDATE itself (issue #25):
+      // a message that completed after selection must not be clobbered.
+      .where(and(inArray(messages.id, ids), eq(messages.status, from)));
+    reconciled += ids.length;
+  }
+  return reconciled;
 }
 
 export interface FinalizeAssistantInput {

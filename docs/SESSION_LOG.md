@@ -431,3 +431,51 @@ Final re-validation highlights:
 
 
 
+
+## 2026-12-23 — High-severity issue batch #49–#53
+
+Branch `fix-high-issues-49-53` from master `4e18b87`, one commit per
+issue (owner approved fixing open issues step by step, Batch 1 =
+High severity only):
+
+- #49 (`85d3dac`): production provider fetch now DNS-checks
+  allowlisted hostnames via `dns.lookup` (all addresses must be
+  public, fail closed); bracketed IPv6 literals normalized before
+  the IP check. Residual TTL-0 rebinding TOCTOU documented in
+  `docs/SECURITY.md` §13 (address pinning not implemented).
+- #50 (`4d7f30c`): partial unique index
+  `messages_one_active_assistant_per_conversation` (migration
+  `0008`, with pre-cleanup of duplicate active assistants) enforces
+  one pending/streaming assistant per conversation; violations map
+  to 409 `STREAM_ACTIVE` and the losing turn restores the active
+  leaf. Branch switch + context reset refused (409) mid-stream.
+- #51 (`b35cbee`): everything after assistant creation runs inside
+  the cleanup try; generic errors finalize `failed` + usage log
+  instead of rethrowing; finalize failures no longer skip usage;
+  stale `pending` reconciles to `failed` (streaming → `interrupted`);
+  invalid provider config maps to `PROVIDER_CONFIG_INVALID` 422.
+- #52 (`9b52ac1`, `c1b867a`): Providers settings page sends
+  `confirmFreeOnlyDisable`/`confirmFallbackConsent` via the shared
+  `routingSettingsPatch` helper, confirms fallback enabling,
+  surfaces server error messages, and guards overlapping saves.
+- #53 (`f8e9dfb`): chat workspace keyed by conversationId (page +
+  component), real stream aborted on unmount/conversation change,
+  mock cleanup clears streaming state.
+
+### Tests Executed (actual results)
+
+- Baseline before changes: `pnpm test` 209/209 passed.
+- After: `pnpm test` 216/216 passed (36 files; +7 new tests),
+  `pnpm typecheck` exit 0, `pnpm lint` exit 0, `pnpm build` passed,
+  `pnpm db:check` passed. pnpm 12.28.0 run via `npx pnpm@12.28.0`
+  (no corepack in this VM); deps installed with `--frozen-lockfile`.
+- NOT verified: live PostgreSQL migration `0008` execution,
+  concurrent-turn behavior against a real DB, authenticated browser
+  flows — no Docker/PostgreSQL in this VM (same ADR-021 limitation).
+  Migration + index are generated and journal-checked only.
+
+### Remaining Work
+
+- Next batch: Medium issues #54–#65, then Low #66–#82, docs/test
+  #48/#33, production P0 #40–#47 last.
+- Live DB/Docker verification gate (#40) still open.
