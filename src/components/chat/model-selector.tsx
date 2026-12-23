@@ -69,6 +69,16 @@ export function ModelSelector() {
       ? AUTO_VALUE
       : `${selection.providerSlug ?? "mock"}::${selection.modelKey ?? "mock-fast"}`;
 
+  // Issue #79: a stored selection missing from the catalog gets a
+  // disabled placeholder option instead of a blank/mismatched value.
+  const knownValues = new Set<string>([
+    AUTO_VALUE,
+    ...(options === null
+      ? MOCK_MODELS.map((model) => `${model.providerSlug}::${model.modelKey}`)
+      : options.map((model) => `${model.providerSlug}::${model.modelKey}`)),
+  ]);
+  const unknownSelection = !knownValues.has(selectValue);
+
   return (
     <>
       <label className="sr-only" htmlFor="model-selector">
@@ -81,6 +91,12 @@ export function ModelSelector() {
         className="h-10 max-w-44 truncate rounded-md border border-input bg-background px-2 text-sm sm:max-w-none"
       >
         <option value={AUTO_VALUE}>Auto (free-only rules)</option>
+        {unknownSelection ? (
+          <option value={selectValue} disabled>
+            {selection.providerSlug ?? "mock"} · {selection.modelKey ?? "mock-fast"} — unavailable
+            (not in catalog)
+          </option>
+        ) : null}
         {options === null ? (
           MOCK_MODELS.map((model) => (
             <option key={model.id} value={`${model.providerSlug}::${model.modelKey}`}>

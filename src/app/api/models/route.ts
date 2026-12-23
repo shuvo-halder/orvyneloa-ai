@@ -5,7 +5,8 @@ import { MODELS, getProviderBySlug, modelDefinitionFromDbRow } from "@/lib/ai/ro
 import type { ModelDefinition, ProviderDefinition } from "@/lib/ai/providers/types";
 import { errorResponse, handleApiError, jsonResponse, requireApiUser } from "@/lib/api/http";
 import { getDb } from "@/lib/db/client";
-import { aiModels, aiProviders, providerConsents, userSettings } from "@/lib/db/schema";
+import { aiModels, aiProviders, providerConsents } from "@/lib/db/schema";
+import { getEffectiveSettings } from "@/lib/db/repositories/settings";
 
 /**
  * GET /api/models — effective catalog (issue #7): DB rows win when
@@ -19,14 +20,12 @@ export async function GET() {
 
     const db = getDb();
 
+    // Issue #70: display must match enforcement — env-aware
+    // effective settings (FREE_ONLY_DEFAULT when no row saved).
+    // Fail closed to free-only if settings cannot be read.
     let freeOnly = true;
     try {
-      const [row] = await db
-        .select({ freeOnly: userSettings.freeOnly })
-        .from(userSettings)
-        .where(eq(userSettings.userId, user.id))
-        .limit(1);
-      freeOnly = row?.freeOnly ?? true;
+      freeOnly = (await getEffectiveSettings(db, user.id)).freeOnly;
     } catch {
       freeOnly = true;
     }

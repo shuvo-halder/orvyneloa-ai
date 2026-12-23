@@ -77,14 +77,15 @@ export function MessageList({
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const prevStreamingRef = useRef(false);
-  const prevIdsRef = useRef<ReadonlySet<string>>(new Set());
 
   // Issue #38: announce streaming completion ONCE via a dedicated
   // status region instead of wrapping the whole transcript in
   // aria-live (which flooded screen readers per streamed token).
   useEffect(() => {
     const wasStreaming = prevStreamingRef.current;
-    const currentIds = new Set(messages.map((m) => m.id));
+    // Issue #77: update before any early return, or every later
+    // list change re-announces completion.
+    prevStreamingRef.current = streaming;
     if (wasStreaming && !streaming) {
       const last = messages.at(-1);
       const label =
@@ -97,8 +98,6 @@ export function MessageList({
       const t = window.setTimeout(() => setAnnouncement(label), 50);
       return () => window.clearTimeout(t);
     }
-    prevStreamingRef.current = streaming;
-    prevIdsRef.current = currentIds;
     return undefined;
   }, [messages, streaming]);
 
@@ -113,7 +112,17 @@ export function MessageList({
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }
 
+  const hasScrolledToBottomOnceRef = useRef(false);
+
   useEffect(() => {
+    // Issue #81: first non-empty render lands on the latest
+    // message (initial scrollTop=0 fails the near-bottom check).
+    if (!hasScrolledToBottomOnceRef.current && messages.length > 0) {
+      hasScrolledToBottomOnceRef.current = true;
+      const el = scrollRef.current;
+      if (el) el.scrollTo({ top: el.scrollHeight });
+      return;
+    }
     if (isNearBottom()) {
       scrollToBottom();
     }

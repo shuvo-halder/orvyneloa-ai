@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 
 import { ResourceNotFoundError } from "@/lib/auth/guards";
 import type { Db } from "@/lib/db/client";
@@ -281,10 +281,14 @@ export async function createAssistantMessage(
 }
 
 /** All messages in a conversation, chronological (full tree history). */
+/** Issue #73: hard ceiling for full-history reads. */
+export const MAX_LIST_MESSAGES = 2000;
+
 export async function listConversationMessages(
   db: Db,
   userId: string,
   conversationId: string,
+  limit: number = MAX_LIST_MESSAGES,
 ): Promise<MessageRow[]> {
   await assertOwnedConversation(db, userId, conversationId);
 
@@ -292,7 +296,8 @@ export async function listConversationMessages(
     .select()
     .from(messages)
     .where(eq(messages.conversationId, conversationId))
-    .orderBy(asc(messages.createdAt), asc(messages.id));
+    .orderBy(asc(messages.createdAt), asc(messages.id))
+    .limit(Math.min(Math.max(limit, 1), MAX_LIST_MESSAGES));
 }
 
 export interface MessagePageCursor {
@@ -636,7 +641,12 @@ export async function findUserMessageByIdempotencyKey(
   return row ?? null;
 }
 
-/** First assistant reply created for a user message (by parent). */
+/**
+ * Latest assistant reply for a user message (by parent). Issue #67:
+ * after pre-stream fallback the first reply is failed and the
+ * fallback sibling completed — idempotent retries must report the
+ * latest (active) reply, not the failed first attempt.
+ */
 export async function findAssistantReplyForUserMessage(
   db: Db,
   userMessageId: string,
@@ -645,7 +655,7 @@ export async function findAssistantReplyForUserMessage(
     .select()
     .from(messages)
     .where(and(eq(messages.parentMessageId, userMessageId), eq(messages.role, "assistant")))
-    .orderBy(asc(messages.createdAt), asc(messages.id))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
 
   return row ?? null;
@@ -711,9 +721,7 @@ export async function transitionAssistantMessage(
 }
 
 /** Terminal status a stale active assistant reconciles to (issue #51). */
-export function staleReconcileTargetStatus(
-  status: MessageStatus,
-): "interrupted" | "failed" | null {
+export function staleReconcileTargetStatus(status: MessageStatus): "interrupted" | "failed" | null {
   if (status === "streaming") return "interrupted";
   if (status === "pending") return "failed";
   return null;

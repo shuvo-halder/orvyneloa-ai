@@ -7,7 +7,13 @@ import {
   reconcileStaleStreamingMessages,
   serializeMessage,
 } from "@/lib/db/repositories/messages";
-import { errorResponse, handleApiError, jsonResponse, requireApiUser } from "@/lib/api/http";
+import {
+  enforceApiRateLimit,
+  errorResponse,
+  handleApiError,
+  jsonResponse,
+  requireApiUser,
+} from "@/lib/api/http";
 import { conversationIdSchema } from "@/lib/validation/conversations";
 import { listMessagesQuerySchema } from "@/lib/validation/messages";
 
@@ -15,6 +21,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     const user = await requireApiUser();
     if (!user) return errorResponse("UNAUTHENTICATED", "Authentication required.", 401);
+    // Issue #73: full-history reads share the generic API bucket.
+    await enforceApiRateLimit(user.id);
 
     const { id } = await params;
     const parsedId = conversationIdSchema.safeParse(id);
@@ -29,11 +37,21 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     // with partial content preserved before the branch is served.
     await reconcileStaleStreamingMessages(getDb(), 5).catch(() => 0);
 
-    const rows = query.leafId
-      ? await getMessagePath(getDb(), user.id, query.leafId)
-      : query.branch === "all"
-        ? await listConversationMessages(getDb(), user.id, parsedId.data)
-        : await getActiveBranchMessages(getDb(), user.id, parsedId.data);
+    let rows;
+    if (query.leafId) {
+      rows = await getMessagePath(getDb(), user.id, query.leafId);
+      // Issue #68: the leaf must belong to the URL conversation —
+      // otherwise a same-user branch from another conversation is
+      // returned under this conversation's activeLeafMessageId.
+      if (rows.length === 0 || rows.some((row) => row.conversationId !== parsedId.data)) {
+        return errorResponse("NOT_FOUND", "Resource not found.", 404);
+      }
+    } else {
+      rows =
+        query.branch === "all"
+          ? await listConversationMessages(getDb(), user.id, parsedId.data)
+          : await getActiveBranchMessages(getDb(), user.id, parsedId.data);
+    }
 
     const conversation = await getOwnedConversation(getDb(), user.id, parsedId.data);
 

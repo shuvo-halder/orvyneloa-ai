@@ -134,6 +134,17 @@ describe("consumeChatSseStream (issue #19)", () => {
     expect(seen).toEqual(["error:boom"]);
   });
 
+  it("dispatches a trailing unterminated event at EOF (issue #78)", async () => {
+    const seen: string[] = [];
+    await consumeChatSseStream(
+      sseResponse([
+        'event: delta\ndata: {"text":"hi"}\n\nevent: done\ndata: {"status":"completed"}',
+      ]),
+      { onDelta: (text) => seen.push(`delta:${text}`), onDone: (s) => seen.push(`done:${s}`) },
+    );
+    expect(seen).toEqual(["delta:hi", "done:completed"]);
+  });
+
   it("throws when the response has no body", async () => {
     await expect(consumeChatSseStream(new Response(null, { status: 204 }), {})).rejects.toThrow(
       /stream unavailable/,

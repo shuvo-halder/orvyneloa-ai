@@ -523,3 +523,47 @@ High severity only):
 
 - Next batch: Low issues #66–#82, then docs/test #48/#33,
   production P0 #40–#47 last.
+
+## 2026-12-23 — Low issue batch #66–#82 (branch fix-low-issues-66-82)
+
+- #66 empty failed/cancelled assistants excluded from provider
+  history (`toProviderHistory`); partial replies kept.
+- #67 idempotent retry reports the latest assistant reply
+  (fallback sibling), not the failed first attempt.
+- #68 messages GET leafId scoped to the URL conversation (404
+  on cross-conversation leaf).
+- #69 deterministic ORDER BY (provider slug, modelKey) for
+  auto-mode/fallback candidates.
+- #70 models API uses env-aware effective freeOnly; mock pricing
+  badge perpetual like eligibility.
+- #71 Authorization/cookie/api-key headers stripped on
+  cross-host provider redirects.
+- #72 accumulated stream content capped (derived from
+  maxOutputTokens, absolute ceiling); abort as interrupted.
+- #73 messages GET rate-limited (generic API bucket);
+  full-history reads capped at 2000 rows.
+- #74 data-delete cookie clearing uses shouldUseSecureCookies().
+- #75 SSE usage event always emitted with orchestrator estimates
+  for no-report providers.
+- #76 sidebar menu trigger counts as inside for outside-click.
+- #77 completion announcement fires once; prevIdsRef removed.
+- #78 SSE consumer flushes trailing unterminated event at EOF.
+- #79 model selector disabled placeholder for unknown stored
+  selection.
+- #80 Shiki highlighting debounced (250ms), stale html cleared.
+- #81 opening a long conversation scrolls to latest message.
+- #82 Ctrl+Shift+O works while typing (+ aria-keyshortcuts);
+  single Sidebar instance (desktop md+ only, drawer on mobile).
+
+### Verification
+
+- Baseline: 222/222 unit tests. After batch: 227/227 unit tests,
+  typecheck, lint and production build pass.
+- NOT verified: live PostgreSQL behavior and authenticated
+  browser flows (UI fixes #76/#77/#79–#82 are code-reviewed +
+  build-verified only) — no Docker/PostgreSQL/browser auth in
+  this VM (ADR-021 limitation, gate #40).
+
+### Remaining Work
+
+- Next batch: docs/test #48/#33, then production P0 #40–#47.

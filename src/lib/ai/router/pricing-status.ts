@@ -1,5 +1,5 @@
 import type { ModelDefinition } from "@/lib/ai/providers/types";
-import { DEFAULT_PRICING_MAX_AGE_DAYS } from "./eligibility";
+import { DEFAULT_PRICING_MAX_AGE_DAYS, isPerpetualPricingModel } from "./eligibility";
 
 /**
  * Pricing badge derivation (MN-P06-003). Pure + unit-tested.
@@ -16,6 +16,7 @@ export interface PricingBadge {
 export function getPricingBadge(
   model: Pick<
     ModelDefinition,
+    | "providerSlug"
     | "pricingStatus"
     | "freeEligible"
     | "pricingVerifiedAt"
@@ -30,6 +31,11 @@ export function getPricingBadge(
   }
   if (model.pricingStatus !== "verified_free" || !model.freeEligible) {
     return { tone: "unknown", label: "Pricing unknown — ineligible in free-only mode" };
+  }
+  // Issue #70: mock pricing is perpetual (issue #26) — the badge
+  // must not read stale while eligibility still allows the model.
+  if (isPerpetualPricingModel(model as ModelDefinition)) {
+    return { tone: "verified-free", label: "Free (local mock provider)" };
   }
   if (!model.pricingVerifiedAt) {
     return { tone: "unknown", label: "Pricing unverified — ineligible in free-only mode" };

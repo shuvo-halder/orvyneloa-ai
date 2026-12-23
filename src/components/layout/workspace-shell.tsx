@@ -83,22 +83,22 @@ function focusConversationSearch() {
   visible?.select();
 }
 
-function isTypingTarget(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement | null;
-  if (!target) return false;
-  return (
-    target.tagName === "INPUT" ||
-    target.tagName === "TEXTAREA" ||
-    target.tagName === "SELECT" ||
-    target.isContentEditable
-  );
-}
-
 function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceShellProps) {
   const router = useRouter();
   const { update } = useMockStore();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Issue #82: mount ONE Sidebar instance — desktop aside only on
+  // md+ viewports (mobile uses the drawer), so there is no dual
+  // fetch/state from a CSS-hidden second instance.
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px)");
+    const apply = () => setIsDesktop(query.matches);
+    apply();
+    query.addEventListener("change", apply);
+    return () => query.removeEventListener("change", apply);
+  }, []);
 
   // Issue #38: drawer focus management — remember the opener,
   // trap Tab inside the drawer while open, restore on close.
@@ -170,7 +170,8 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
       }
 
       if (isMod && event.shiftKey && event.key.toLowerCase() === "o") {
-        if (isTypingTarget(event)) return;
+        // Issue #82: deliberate chord works while typing too
+        // (like Ctrl+K); the composer is the common context.
         event.preventDefault();
         setMobileOpen(false);
         void (async () => {
@@ -182,9 +183,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
             });
             if (!response.ok) throw new Error("create failed");
             const created = (await response.json()) as { id: string };
-            window.dispatchEvent(
-              new CustomEvent(CONVERSATION_CREATED_EVENT, { detail: created }),
-            );
+            window.dispatchEvent(new CustomEvent(CONVERSATION_CREATED_EVENT, { detail: created }));
             router.push(`/c/${created.id}`);
             return;
           } catch {
@@ -216,16 +215,15 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
 
   return (
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
-      {/* Desktop sidebar */}
-      <aside
-        aria-label="Sidebar"
-        className={cn(
-          "hidden shrink-0 border-r border-border bg-card md:block",
-          collapsed ? "w-16" : "w-72",
-        )}
-      >
-        <Sidebar activeConversationId={activeConversationId} collapsed={collapsed} />
-      </aside>
+      {/* Desktop sidebar (single instance, issue #82) */}
+      {isDesktop ? (
+        <aside
+          aria-label="Sidebar"
+          className={cn("shrink-0 border-r border-border bg-card", collapsed ? "w-16" : "w-72")}
+        >
+          <Sidebar activeConversationId={activeConversationId} collapsed={collapsed} />
+        </aside>
+      ) : null}
 
       {/* Mobile drawer */}
       {mobileOpen ? (

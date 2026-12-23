@@ -32,7 +32,8 @@ function sessionTtlSeconds(): number {
   return Number.isFinite(days) && days > 0 ? days * 60 * 60 * 24 : SESSION_TTL_SECONDS;
 }
 
-function shouldUseSecureCookies(): boolean {
+/** Issue #74: single source of truth for session-cookie Secure. */
+export function shouldUseSecureCookies(): boolean {
   return process.env.NODE_ENV === "production" || process.env.SESSION_COOKIE_SECURE === "true";
 }
 

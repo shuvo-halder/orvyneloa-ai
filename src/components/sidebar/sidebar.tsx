@@ -120,7 +120,11 @@ export function Sidebar({
     if (!openMenuId) return;
     function onPointerDown(event: MouseEvent) {
       const el = menuRef.current;
-      if (el && !el.contains(event.target as Node)) closeMenu();
+      const target = event.target as Node;
+      // Issue #76: trigger buttons count as inside — otherwise
+      // pointerdown closes and the following click reopens.
+      const onTrigger = [...menuButtonRefs.current.values()].some((btn) => btn.contains(target));
+      if (el && !el.contains(target) && !onTrigger) closeMenu();
     }
     document.addEventListener("pointerdown", onPointerDown);
     return () => document.removeEventListener("pointerdown", onPointerDown);
@@ -231,9 +235,7 @@ export function Sidebar({
           const created = (await response.json()) as ApiConversation;
           // Issue #63: show it in the list immediately (also notifies
           // the other mounted Sidebar instance).
-          window.dispatchEvent(
-            new CustomEvent(CONVERSATION_CREATED_EVENT, { detail: created }),
-          );
+          window.dispatchEvent(new CustomEvent(CONVERSATION_CREATED_EVENT, { detail: created }));
           router.push(`/c/${created.id}`);
         } catch {
           setApiError("Could not create a new conversation.");
@@ -260,7 +262,8 @@ export function Sidebar({
           type="button"
           onClick={handleNewChat}
           aria-label="New chat"
-          title="New chat"
+          aria-keyshortcuts="Control+Shift+O"
+          title="New chat (Ctrl+Shift+O)"
           className="flex size-10 items-center justify-center rounded-md hover:bg-accent"
         >
           <Plus aria-hidden className="size-5" />

@@ -90,13 +90,7 @@ export async function consumeChatSseStream(
   const decoder = new TextDecoder();
   let buffer = "";
 
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const { events, rest } = parseSseChunk(buffer);
-    buffer = rest;
-
+  const dispatch = (events: RawSseEvent[]) => {
     for (const raw of events) {
       let payload: Record<string, unknown> = {};
       try {
@@ -124,6 +118,22 @@ export async function consumeChatSseStream(
         handlers.onDone?.(payload.status);
       }
     }
+  };
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const { events, rest } = parseSseChunk(buffer);
+    buffer = rest;
+    dispatch(events);
+  }
+
+  // Issue #78: flush the decoder and dispatch a trailing
+  // unterminated event instead of silently dropping it at EOF.
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    dispatch(parseSseChunk(buffer + "\n\n").events);
   }
 }
 
