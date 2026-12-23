@@ -1,9 +1,9 @@
 # Orvyneloa — Known Issues
 
-- Last updated: 2026-12-09
+- Last updated: 2026-12-23 (issue #48 refresh)
 - Status values: `OPEN`, `INVESTIGATING`, `FIXED`, `ACCEPTED_RISK`, `DEFERRED`, `CLOSED`
 
-No application runtime exists yet. Issues below are environmental, planning, or accepted-risk items. Do not fabricate application defects before implementation.
+Application code for Phases 01–06 is on `master` (227 unit tests). Remaining items below are environmental gates, accepted risks, or production-batch work (GitHub #40–#47). Fixed pre-implementation items are marked FIXED with dates; their original text is retained as history.
 
 ---
 
@@ -25,8 +25,8 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 
 ## KI-002 — Docker and Docker Compose Are Not Installed Locally
 
-- **Severity:** High for Phase 01/07 verification; not blocking Phase 00 documentation
-- **Status:** OPEN
+- **Severity:** High for Phase 01/07 verification
+- **Status:** OPEN — tracked as gate issue #40 (production batch)
 - **Related task:** MN-P01-008, MN-P07-005
 - **Description:** Docker CLI and Compose are unavailable in the local environment.
 - **Reproduction:**
@@ -55,8 +55,8 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 
 ## KI-004 — No External AI Provider Has Been Verified
 
-- **Severity:** High for external provider functionality; expected at Phase 00
-- **Status:** OPEN
+- **Severity:** High for external provider functionality
+- **Status:** OPEN — adapter integrated (Phase 04) but disabled/unverified; needs owner provider keys + verification checklist
 - **Related task:** MN-P00-010, MN-P04-003, MN-P06-002
 - **Description:** No external provider access, pricing, eligibility, privacy policy, quota, or model availability has been verified. The OpenAI-compatible provider is disabled by design.
 - **Reproduction:** Inspect `docs/PROVIDERS.md` and `.env.example`.
@@ -84,7 +84,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-006 — Better Auth Schema and ID Type Must Be Confirmed
 
 - **Severity:** Medium
-- **Status:** OPEN
+- **Status:** FIXED (Phase 02) — Better Auth CLI-generated Drizzle schema committed (`src/lib/db/auth-schema.ts`, migration `0001_auth`, UUID ids); live-DB application still pending gate #40.
 - **Related task:** MN-P02-001
 - **Description:** The database plan references Better Auth-generated tables but the pinned version’s exact schema and ID type have not been inspected.
 - **Reproduction:** Not applicable before dependency installation.
@@ -98,7 +98,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-007 — Phase 00 Approval Is Pending
 
 - **Severity:** Low (process)
-- **Status:** OPEN
+- **Status:** FIXED (2026-12-09) — Phase 00 approved by owner (`MN-P00-018` DONE).
 - **Related task:** MN-P00-018
 - **Description:** Documentation has been created but not yet reviewed/approved by the owner.
 - **Reproduction:** Inspect `docs/TASKS.md` task `MN-P00-018`.
@@ -140,7 +140,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-010 — Token Estimator Accuracy Is Approximate
 
 - **Severity:** Medium
-- **Status:** OPEN
+- **Status:** OPEN (accepted approximation) — estimator implemented Phase 05 and hardened for non-ASCII/Bengali in issue #57; it remains approximate vs provider tokenizers, with conservative budgeting + truncation notices.
 - **Related task:** MN-P05-001
 - **Description:** The planned conservative token estimator will not match every provider tokenizer.
 - **Reproduction:** Not applicable until implementation.
@@ -154,7 +154,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-011 — Repository Is Not Under Version Control
 
 - **Severity:** Medium
-- **Status:** FIXED (2026-12-10) — repository now exists on branch `master` at commit `f018875`; Phase 01 changes remain uncommitted pending authorization.
+- **Status:** FIXED (2026-12-10) — repository under version control; `master` now holds Phases 00–06 + issue-fix Batches 1–3 (PR #83/#84/#85).
 - **Related task:** MN-P01-001, ADR-018
 - **Description:** The workspace is not a Git repository.
 - **Reproduction:** Run `git status`.
@@ -168,7 +168,7 @@ No application runtime exists yet. Issues below are environmental, planning, or 
 ## KI-012 — No Application Tests or Build Have Been Executed
 
 - **Severity:** Medium (expected at Phase 00)
-- **Status:** OPEN
+- **Status:** FIXED — unit/lint/typecheck/build executed repeatedly; latest recorded 227/227 unit tests + build pass (2026-12-23, Batch 3). Live DB/integration/authenticated E2E execution remains gated (#40/#33).
 - **Related task:** MN-P00-018, all implementation tasks
 - **Description:** There is no application code, package manifest, or test harness.
 - **Reproduction:** Run `pnpm test` or `pnpm build`.

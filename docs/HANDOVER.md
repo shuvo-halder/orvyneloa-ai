@@ -1,12 +1,12 @@
 # Orvyneloa — Handover
 
-- **Last updated:** 2026-12-23 (High issue batch #49–#53; see SESSION_LOG tail — older state text below is partly stale, tracked as issue #48)
-- **Version:** `0.1.0-alpha`
-- **Current phase:** Phase 06 — Settings and Usage (code-first, ADR-021)
-- **Active task:** none — MN-P06-001…006 REVIEW, MN-P02-008/009 BLOCKED
-- **Last completed task:** `MN-P01-006` DONE; MN-P06-006 code-complete in REVIEW
-- **Git branch/worktree:** Feature branch `feat/phase-06-settings-usage` (owner merges later), per-task commits; `master` contains merged Phases 00-03 + Orvyneloa README (`7656e04`, pushed); phase-04/05 branches pushed. Untracked `docs/gpt-plan.md` is not agent-created - do not touch it.
-- **Next task:** Phase 07 (`MN-P07-001`) on new branch `feat/phase-07-production`, or unblock DB verification when PostgreSQL/Docker is available.
+- **Last updated:** 2026-12-23 (docs/test batch, issue #48 — status snapshots refreshed)
+- **Version:** `0.1.0-alpha` (no license selected; not deployed)
+- **Current phase:** Phases 01–06 code-complete on `master` in REVIEW (code-first, ADR-021); Phase 07/08 not started
+- **Active task:** none in progress; remaining GitHub work is production issues #40–#47 (plus #33 authenticated-E2E execution, gated on #40)
+- **Last merged work:** Issue-fix Batch 3 Low #66–#82, PR #85, merge `0ebeed3`; Batch 1 High #49–#53 PR #83, Batch 2 Medium #54–#65 PR #84; 227 unit tests
+- **Git branch/worktree:** `master` holds Phases 00–06 + Batches 1–3. Work on a dedicated branch per batch/phase; commit per issue; push/PR/merge per owner instruction.
+- **Next task:** Production batch #40–#47 (needs owner inputs: VPS, domain/DNS, provider keys if any). Do not claim release readiness until gate #40 passes.
 
 ## 1. Project Summary
 
@@ -40,7 +40,8 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 - Phase 04 code-first (ADR-021, all REVIEW pending live DB): provider adapter contract, deterministic mock provider, Vercel AI SDK OpenAI-compatible adapter (disabled/unconfigured), registry + fail-closed eligibility, context builder, streaming runner (idle timeout/cancel), SSE `/api/chat` orchestrator with lifecycle/idempotency/partial checkpoints/pre-stream-only fallback, model selector + consent/settings APIs + providers page, usage logging + `/api/usage`. Unit tests 94/94, E2E 3/3, build passes; integration skipped (no DB).
 - Phase 05 code-first (ADR-021, all REVIEW pending live DB/authenticated browser): hardened context budgeting (contiguous suffix + limit clamping), truncation notice + manual reset, opt-in local extractive summarization (migration 0005), branching API/UI (active leaf, sibling switcher), edit/regenerate flows (new branches, idempotent), Markdown/JSON export, retry policy + recovery-on-read. Unit tests 122/122, E2E 3/3, build passes; integration skipped (no DB).
 - Phase 06 code-first (ADR-021, all REVIEW pending live DB): full settings persistence/API/UI (general, providers+consent, models+pricing verification, prompt/limits, usage overview, data export/deletion). Unit tests 135/135, E2E 3/3, build passes; integration skipped (no DB).
-- Not implemented: production deployment (Phase 07), release (Phase 08). No external provider is configured. Live DB migration, compose startup, integration, restart-persistence, and authenticated visual checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED).
+- Issue-fix batches (2026-12-23, merged): Batch 1 High #49–#53 (PR #83; migration `0008` one-active-assistant index), Batch 2 Medium #54–#65 (PR #84), Batch 3 Low #66–#82 (PR #85, merge `0ebeed3`). 227 unit tests; lint/typecheck/build pass.
+- Not implemented: production deployment (Phase 07), release (Phase 08). No external provider is verified/configured. Live DB migration (0000–0008), compose startup, integration, restart-persistence, and authenticated browser checks are NOT verified (MN-P01-007/008, MN-P02-008/009 BLOCKED; gate issue #40).
 
 ### Documentation Created
 
@@ -67,20 +68,21 @@ The product defaults to a fail-closed free-only policy, persists complete chat h
 
 ## 3. Current Phase and Gate
 
-Phase 00 is approved and complete. Phase 01 is complete except live DB/Docker verification. Phases 02-06 are code-complete in REVIEW:
+Phase 00 approved/complete. Phase 01 complete except live DB/Docker verification. Phases 02–06 code-complete in REVIEW on `master`:
 
-- `MN-P00-001`…`MN-P00-018`: DONE (approval recorded 2026-12-09).
-- `MN-P01-001`…`MN-P01-006`: DONE. `MN-P01-007`, `MN-P01-008`: BLOCKED (Docker/PostgreSQL unavailable; ADR-021).
-- `MN-P02-001`…`MN-P02-007`, `MN-P03-001`…`MN-P03-008`, `MN-P04-001`…`MN-P04-009`: REVIEW (implemented and unit/build/E2E-verified; live DB/authenticated-browser behavior pending).
-- `MN-P02-008`, `MN-P02-009`: BLOCKED (integration/restart verification needs a database).
+- `MN-P00-001`…`MN-P00-018`: DONE (2026-12-09).
+- `MN-P01-001`…`MN-P01-006`: DONE. `MN-P01-007`, `MN-P01-008`: BLOCKED (ADR-021, gate #40).
+- `MN-P02-001`…`MN-P02-007`, `MN-P03-001`…`MN-P03-008`, `MN-P04-001`…`MN-P04-009`, `MN-P05-001`…`MN-P05-008`, `MN-P06-001`…`MN-P06-006`: REVIEW (unit/build-verified; live DB/authenticated-browser pending).
+- `MN-P02-008`, `MN-P02-009`: BLOCKED (needs database).
+- Phase 07 (`MN-P07-001`…009) and Phase 08 (`MN-P08-001`…005): TODO, tracked as GitHub issues #40–#47.
 
 ## 4. Exact Remaining Work
 
-1. Phase 07 (`MN-P07-001` onward, branch `feat/phase-07-production`) may proceed code-first under ADR-021 for buildable artifacts; its live gates (Docker/Nginx/backup/restore) additionally need Docker/PostgreSQL.
-2. When a database is available (Docker/PostgreSQL 16+): `docker compose config` → `docker compose up` → `pnpm db:migrate` (0000–0004) → `pnpm admin:provision` → `pnpm test:integration` → restart-persistence + authenticated visual checks. Record results; move REVIEW tasks → DONE and unblock MN-P01-007/008, MN-P02-008/009 only with live evidence.
-3. Owner merges feature branches into `master` (Phases 02+03 already merged via PR #1/#2; Phase 04/05 branches pushed at phase completion).
+Production batch only (GitHub #40–#47), in gate order: #40 live DB/Docker verification (migrations 0000–0008 on a clean DB, compose, integration, restart persistence) → #41 security review → #42 integration suite → #43 production Dockerfile/compose → #44 Nginx/HTTPS/SSE → #45 backup/restore → #46 health/rollback/resource measurement → #47 dependency audit + release gate. Issue #33 authenticated E2E execution runs once gate #40 provides a test DB (specs already added, gated).
 
-Do not fabricate migration/compose/integration results. Do not touch the untracked `docs/gpt-plan.md`.
+Owner inputs needed: target VPS + access, domain/DNS for HTTPS, external provider keys if a real provider is to be verified/enabled (otherwise mock-only).
+
+Do not fabricate migration/compose/integration results. Move REVIEW tasks to DONE only with live evidence.
 
 ## 5. Relevant Files
 
@@ -132,10 +134,16 @@ Do not fabricate migration/compose/integration results. Do not touch the untrack
 - ADR-018: Git initialization/commits require authorization.
 - ADR-019: Development-only mock persistence path in Phase 03.
 - ADR-020: External providers disabled until verified.
+- ADR-021: Code-first development; live-DB gate deferred (mandatory before deployment/release).
 
 Full detail: `docs/DECISIONS.md`.
 
 ## 7. Last Executed Verification and Actual Results
+
+Latest (2026-12-23, Batch 3 / PR #85): 227/227 unit tests, typecheck, lint and production build pass. Unauthenticated E2E specs pass; authenticated E2E specs are gated on a test DB (issue #33) and were not executed against a live DB. Live migration/compose/integration/deployment NOT run (gate #40).
+
+Historical checkpoints below are retained as evidence of their dates; they do not describe current counts.
+
 
 Environment checks:
 
@@ -178,13 +186,12 @@ Phase 02 checks (2026-12-10 session, code-first per ADR-021):
 
 ## 8. Known Errors and Blockers
 
-- MN-P01-007/008 and MN-P02-008/009 BLOCKED: Docker/Compose and `psql` unavailable; live migration/compose/integration/restart unverified (KI-002/KI-003, ADR-021).
-- Global `corepack enable` fails EPERM here; pnpm 12.28.0 runs via its `pnpm.mjs` entrypoint locally. Stock Corepack 0.34.2 cannot shim pnpm 12 — use current Corepack on fresh machines (KI-001 updated).
-- TypeScript side-by-side: `tsc` is TS 7.0.2 (`@typescript/native`), ESLint uses aliased TS 6; pnpm reports 2 peer warnings (expected per Next 16 docs) while lint/typecheck/build pass.
-- Phase 01 committed as `e5d7e5d` and pushed to `origin/master`; Phase 02 committed on `feat/phase-02-auth-persistence` (`1a0cfa3`, pushed); Phase 03 commits land on `feat/phase-03-chat-workspace` after each task (owner workflow).
-- No external provider verified; external providers disabled.
-- Free-only application filtering cannot guarantee zero provider charges.
-- Untracked `docs/gpt-plan.md` exists in the working tree and was not created by the Phase 01 agent — preserve it.
+- MN-P01-007/008 and MN-P02-008/009 BLOCKED: live migration/compose/integration/restart unverified (gate #40, ADR-021).
+- No external provider verified; external providers disabled by design.
+- Free-only application filtering cannot guarantee zero provider charges (KI-005).
+- Authenticated browser flows unverified until gate #40 + issue #33 execution.
+- TypeScript side-by-side: `tsc` is TS 7.0.2 (`@typescript/native`), ESLint uses aliased TS 6 (expected peer warnings; lint/typecheck/build pass).
+- pnpm is pinned via `packageManager` (12.28.0); use Corepack or `npx pnpm@12.28.0` where the shim is unavailable (KI-001).
 
 See `docs/KNOWN_ISSUES.md` for severity, reproduction, and proposed fixes.
 
@@ -201,30 +208,24 @@ Current local environment is Windows 10. Target deployment is Linux VPS.
 
 ## 10. Git and Worktree Status
 
-- Git initialized: **Yes** (by owner; branches `master` + feature branches, remote `origin`).
-- `master`: `e5d7e5d` (`feat: phase 01 foundation scaffold (MN-P01)`), pushed to `origin/master`.
-- `feat/phase-02-auth-persistence`: `1a0cfa3`, pushed.
-- Active branch: `feat/phase-04-ai-gateway` (branched from `master` @ `7656e04`) - per-task commits; owner merges later. See `git log` on this branch for exact Phase 04 commits.
-- Worktree: Untracked `docs/gpt-plan.md` is not agent-created — preserve it and keep it out of commits.
-- Push only when the owner asks (phase-complete push is the current instruction).
+- `master`: Phases 00–06 code + issue-fix Batches 1–3 (PR #83/#84/#85; Batch 3 merge `0ebeed3`).
+- Dedicated branch per phase/batch, commit per issue/step; push/PR/merge only per owner instruction. No force push.
 
 ## 11. Current Task Status
 
-No task is IN_PROGRESS. MN-P02-001…007, MN-P03-001…008 and MN-P04-001…009 are REVIEW (code-complete, live DB verification pending), including all of Phase 05 and Phase 06. MN-P01-007/008 and MN-P02-008/009 are BLOCKED.
+No task IN_PROGRESS. Counts: 24 DONE, 38 REVIEW, 14 TODO (Phase 07/08), 4 BLOCKED, 16 DEFERRED (96 tracked). See `docs/TASKS.md` and `docs/PROGRESS.md`.
 
-Acceptance criteria to unblock:
+Acceptance criteria to unblock the DB gate (#40):
 
 1. Docker (or PostgreSQL 16+) available.
 2. `docker compose config` validates; stack starts; db healthy.
-3. `pnpm db:migrate` applies migrations 0000-0006 to a clean database.
-4. `pnpm admin:provision` creates the administrator; `pnpm test:integration` and restart-persistence checks pass.
+3. `pnpm db:migrate` applies migrations 0000–0008 to a clean database.
+4. `pnpm admin:provision` creates the administrator; `pnpm test:integration`, restart-persistence and authenticated E2E (#33) pass.
 5. Actual results recorded in TASKS/TESTING/SESSION_LOG.
 
 ## 12. Recommended Next Task
 
-**Phase 07 - Production Readiness (`MN-P07-001`: security review and fixes), code-first under ADR-021 on new branch `feat/phase-07-production`**, or unblock the DB verification tasks above when a database is available.
-
-Before writing Next.js code, read the relevant guide in the installed `node_modules/next/dist/docs/` (Next.js 16.5.1 breaking changes; `next dev` also maintains the agent-rules blocks in `AGENTS.md`).
+Production batch, starting with gate #40 (live DB/Docker verification), once the owner provides VPS/domain/provider inputs. Before writing Next.js code, read the relevant guide in the installed `node_modules/next/dist/docs/` (Next.js 16.5.1 breaking changes).
 
 ## 13. Handover Checklist
 
@@ -243,7 +244,7 @@ Before writing Next.js code, read the relevant guide in the installed `node_modu
 - [ ] Docker/PostgreSQL verification (MN-P01-007/008, MN-P02-008/009).
 - [x] Phase 01 Git commit (`e5d7e5d`, pushed).
 - [x] Phase 02 Git commit (`1a0cfa3` on feature branch, pushed).
-- [ ] Phase 03 Git commits pushed at phase completion (owner merges later).
+- [x] Phases 02–06 + Batches 1–3 merged to `master` (PR #83/#84/#85).
 
 ## 14. Continuation Rule
 

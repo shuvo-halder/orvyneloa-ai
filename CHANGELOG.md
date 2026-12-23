@@ -57,7 +57,13 @@ All notable changes to Orvyneloa are documented here. The format follows a human
 
 - Phase 00 documentation approved by the owner (MN-P00-018 DONE).
 
+### Fixed
+
+- Issue-fix Batch 1 (High #49–#53, PR #83): SSRF DNS check, one-active-stream DB index (migration `0008`), finalize/usage cleanup, providers settings confirmations, stream abort on conversation change.
+- Issue-fix Batch 2 (Medium #54–#65, PR #84) and Batch 3 (Low #66–#82, PR #85): settings/transaction/estimator/export/security/UI fixes; 227 unit tests.
+- Docs/test batch (#48): status snapshots (README, AGENTS, PROGRESS, HANDOVER, KNOWN_ISSUES, TASKS) refreshed to current truth.
+
 ### Known Limitations
 
-- MN-P01-007/008 blocked: no clean-database migration or `docker compose config` verification yet.
+- MN-P01-007/008 blocked: no clean-database migration or `docker compose config` verification yet (gate issue #40). No deployment; no external provider verified; no license selected.
 

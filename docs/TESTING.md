@@ -511,3 +511,45 @@ removal reason is documented in the spec header.
 
 
 
+## 19. Authenticated E2E — Gated Specs (2026-12-23, issue #33)
+
+`tests/e2e/authenticated-flow.spec.ts` adds the authenticated flows
+issue #33 asked for, gated on a real test database (no fake auth):
+
+| Spec | Covers |
+|---|---|
+| sign-in, new chat, mock streaming, persistence across reload | login → New chat → deterministic mock reply → reload keeps history |
+| edit creates a branch and regenerate adds a sibling | edit/resend branch + regenerate sibling navigation |
+| export markdown downloads the conversation | Export Markdown download (`.md`) |
+| settings pages render for the signed-in admin | `/settings/general`, `/settings/providers`, `/settings/usage` |
+
+Gate: without `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` every
+authenticated test skips cleanly with a stated reason (a skip is not
+a pass). The existing unauthenticated specs (root redirect, login
+render, chat-route session guard) always run.
+
+### Run against a test database (once gate #40 provides one)
+
+```bash
+# 1. PostgreSQL 16+ test DB, then migrate + provision admin
+DATABASE_URL=postgres://... pnpm db:migrate        # migrations 0000-0008
+DATABASE_URL=postgres://... ADMIN_EMAIL=e2e@example.com \
+  ADMIN_PASSWORD='<strong test-only password>' pnpm admin:provision
+# 2. Run E2E with the same DB + provisioned credentials
+DATABASE_URL=postgres://... BETTER_AUTH_SECRET='<test secret>' \
+  E2E_ADMIN_EMAIL=e2e@example.com E2E_ADMIN_PASSWORD='<same password>' \
+  pnpm test:e2e
+```
+
+Use a throwaway test database and test-only credentials; never run
+these specs against production data.
+
+### Actual results (2026-12-23, this VM, no database)
+
+| Command | Result |
+|---|---|
+| `pnpm test` | **227/227 passed** |
+| `pnpm typecheck` / `pnpm lint` | Exit 0 |
+| `pnpm build` | Passed |
+| `pnpm test:e2e` (Chromium installed via `playwright install chromium`) | **4 passed, 4 skipped** — unauthenticated specs pass; authenticated specs skipped by gate (no `E2E_ADMIN_*`, no DB) |
+| Authenticated flows vs live DB | **NOT RUN** — waits on gate #40; issue #33 stays open until executed |
