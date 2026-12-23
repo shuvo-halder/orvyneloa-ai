@@ -162,7 +162,9 @@ function effectiveProvider(
     displayName: row.displayName,
     adapterKind: registry?.adapterKind ?? "openai_compatible",
     isEnabled: row.isEnabled,
-    requiresConsent: row.requiresConsent,
+    // Consent gate can only be tightened by DB, never loosened
+    // below the registry definition (security review 2026-12-23).
+    requiresConsent: (registry?.requiresConsent ?? false) || row.requiresConsent,
   };
 }
 

@@ -29,7 +29,11 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 // still validates types/ranges on the request paths.
 function sessionTtlSeconds(): number {
   const days = Number.parseInt(process.env.SESSION_TTL_DAYS ?? "", 10);
-  return Number.isFinite(days) && days > 0 ? days * 60 * 60 * 24 : SESSION_TTL_SECONDS;
+  // Cap at 30 days: an unbounded env typo must not create a
+  // near-permanent sliding session (security review 2026-12-23).
+  return Number.isFinite(days) && days > 0
+    ? Math.min(days, 30) * 60 * 60 * 24
+    : SESSION_TTL_SECONDS;
 }
 
 /** Issue #74: single source of truth for session-cookie Secure. */
@@ -46,6 +50,27 @@ function trustedOrigins(): string[] {
 }
 
 export const auth = betterAuth({
+  // Only sign-in/sign-out/get-session/change-password are used.
+  // Disable the rest of the Better Auth surface — notably
+  // /verify-password, a weakly rate-limited password oracle that
+  // would undermine delete-account re-auth (security review
+  // 2026-12-23, issue #41 follow-up).
+  disabledPaths: [
+    "/sign-up/email",
+    "/verify-password",
+    "/update-user",
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+    "/revoke-other-sessions",
+    "/list-accounts",
+    "/delete-user",
+    "/change-email",
+    "/request-password-reset",
+    "/reset-password",
+    "/send-verification-email",
+    "/verify-email",
+  ],
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
   trustedOrigins: trustedOrigins(),

@@ -50,7 +50,7 @@ export async function GET() {
           displayName: row.displayName,
           adapterKind: base?.adapterKind ?? "openai_compatible",
           isEnabled: row.isEnabled,
-          requiresConsent: row.requiresConsent,
+          requiresConsent: (base?.requiresConsent ?? false) || row.requiresConsent,
         });
 
         const [consent] = await db

@@ -6,6 +6,7 @@ const validProduction = {
   NODE_ENV: "production",
   BETTER_AUTH_SECRET: "x".repeat(48),
   BETTER_AUTH_URL: "https://orvyneloa.example.org",
+  APP_URL: "https://orvyneloa.example.org",
   DATABASE_URL: "postgresql://user:pass@db:5432/orvyneloa",
   SESSION_COOKIE_SECURE: "true",
 } as const;

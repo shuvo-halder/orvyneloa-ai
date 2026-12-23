@@ -74,6 +74,20 @@ export async function provisionAdministrator(
     .where(eq(user.email, input.email))
     .limit(1);
 
+  if (!existingUser) {
+    // Single-user app with no role system: ANY existing account is
+    // the administrator. Refuse to silently create a second
+    // full-access account from a typo'd ADMIN_EMAIL (security
+    // review 2026-12-23, issue #41 follow-up).
+    const [anyUser] = await db.select({ id: user.id }).from(user).limit(1);
+    if (anyUser) {
+      throw new Error(
+        "An administrator account already exists with a different email. " +
+          "Provisioning will not create a second account; review manually.",
+      );
+    }
+  }
+
   if (existingUser) {
     const [existingAccount] = await db
       .select({ id: account.id })

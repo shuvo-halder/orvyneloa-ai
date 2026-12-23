@@ -75,7 +75,7 @@ const serverEnvSchema = z
 
     BETTER_AUTH_SECRET: z.string().optional(),
     BETTER_AUTH_URL: optionalUrl,
-    SESSION_TTL_DAYS: z.coerce.number().int().positive().default(7),
+    SESSION_TTL_DAYS: z.coerce.number().int().positive().max(30).default(7),
     SESSION_COOKIE_SECURE: booleanFromString(false),
 
     ADMIN_EMAIL: z.string().optional(),
@@ -135,12 +135,29 @@ const serverEnvSchema = z
           message: "DATABASE_URL is required in production",
         });
       }
-      if (env.BETTER_AUTH_URL && !isHttpsUrl(env.BETTER_AUTH_URL)) {
+      if (!env.BETTER_AUTH_URL || !isHttpsUrl(env.BETTER_AUTH_URL)) {
         ctx.addIssue({
           code: "custom",
           path: ["BETTER_AUTH_URL"],
-          message: "BETTER_AUTH_URL must use https in production",
+          message: "BETTER_AUTH_URL is required and must use https in production",
         });
+      }
+      if (!env.APP_URL || !isHttpsUrl(env.APP_URL)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["APP_URL"],
+          message: "APP_URL is required and must use https in production",
+        });
+      }
+      for (const origin of env.TRUSTED_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean)) {
+        if (!isHttpsUrl(origin)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["TRUSTED_ORIGINS"],
+            message: "every TRUSTED_ORIGINS entry must be an https origin in production",
+          });
+          break;
+        }
       }
       if (!env.SESSION_COOKIE_SECURE) {
         ctx.addIssue({

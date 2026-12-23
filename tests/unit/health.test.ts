@@ -5,7 +5,7 @@ vi.mock("@/lib/db/client", () => ({
 }));
 
 import { getDb } from "@/lib/db/client";
-import { GET, checkDatabaseReadiness } from "@/app/api/health/route";
+import { GET, checkDatabaseReadiness, resetHealthCache } from "@/app/api/health/route";
 import packageJson from "../../package.json";
 
 const mockedGetDb = vi.mocked(getDb);
@@ -18,6 +18,7 @@ describe("GET /api/health (issue #35)", () => {
   const originalDatabaseUrl = process.env.DATABASE_URL;
 
   beforeEach(() => {
+    resetHealthCache();
     process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/orvyneloa";
   });
 

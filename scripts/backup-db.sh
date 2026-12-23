@@ -23,7 +23,9 @@ TMP="$OUT.partial"
 
 if [ -n "${DATABASE_URL:-}" ]; then
   command -v pg_dump >/dev/null || { echo "pg_dump not found" >&2; exit 1; }
-  pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL" > "$TMP"
+  # PGDATABASE accepts a full connection string; keeps password
+  # out of argv/ps (security review 2026-12-23).
+  PGDATABASE="$DATABASE_URL" pg_dump --format=custom --no-owner --no-privileges > "$TMP"
 else
   # Production compose path: dump inside the db container, stream out.
   docker compose -f docker-compose.prod.yml exec -T orvyneloa-db \
