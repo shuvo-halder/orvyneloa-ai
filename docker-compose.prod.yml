@@ -1,0 +1,134 @@
+# Orvyneloa production stack (issue #43, MN-P07-005; Nginx #44).
+#
+#   cp .env.example .env   # fill real production values, chmod 600
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml --profile migrate run --rm orvyneloa-migrate
+#
+# Topology: nginx (80/443, edge) -> app (3000, edge+internal) -> db
+# (5432, internal only, NO published port). Secrets come from .env
+# at runtime; nothing secret is baked into images.
+#
+# TLS certificates are operator-provided at deploy time:
+#   nginx/certs/fullchain.pem + nginx/certs/privkey.pem
+# (ACME/Certbot or existing automation; see docs/DEPLOYMENT.md §8).
+# Until certs exist nginx will not start — that is intentional.
+
+name: orvyneloa-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  orvyneloa-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-orvyneloa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-orvyneloa}
+    # Conservative tuning for a 2-4 GB VPS (docs/DEPLOYMENT.md §14).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - max_connections=50
+    volumes:
+      - orvyneloa-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-orvyneloa} -d $${POSTGRES_DB:-orvyneloa}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    networks:
+      - internal
+
+  orvyneloa-app:
+    build:
+      context: .
+      target: runner
+    image: orvyneloa:${ORVYNELOA_VERSION:-0.1.0-alpha}
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+    # No published port: only nginx (edge network) reaches the app.
+    expose:
+      - "3000"
+    depends_on:
+      orvyneloa-db:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    mem_limit: 768m
+    logging: *default-logging
+    networks:
+      - edge
+      - internal
+
+  orvyneloa-nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/orvyneloa.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - orvyneloa-acme:/var/www/certbot:ro
+    depends_on:
+      orvyneloa-app:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *default-logging
+    networks:
+      - edge
+
+  # One-shot migration + admin provisioning (controlled, never on
+  # app start). Usage:
+  #   docker compose -f docker-compose.prod.yml --profile migrate \
+  #     run --rm orvyneloa-migrate pnpm db:migrate
+  #   ... run --rm orvyneloa-migrate pnpm admin:provision
+  orvyneloa-migrate:
+    build:
+      context: .
+      target: migrator
+    image: orvyneloa-migrator:${ORVYNELOA_VERSION:-0.1.0-alpha}
+    profiles: ["migrate"]
+    env_file: .env
+    environment:
+      NODE_ENV: production
+    depends_on:
+      orvyneloa-db:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  orvyneloa-db-data:
+    name: orvyneloa-db-data
+  orvyneloa-acme:
+    name: orvyneloa-acme
+
+networks:
+  edge:
+    name: orvyneloa-edge
+    driver: bridge
+  internal:
+    name: orvyneloa-internal
+    driver: bridge
+    internal: true

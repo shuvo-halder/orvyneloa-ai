@@ -361,3 +361,26 @@ Before release:
 - Public ports reviewed.
 - Documentation limitations accurate.
 - Final security evidence recorded in `TESTING.md` and `PROGRESS.md`.
+
+
+## 14. Release Security Review — 2026-12-23 (issue #41)
+
+Reviewed auth/ownership/CSRF-origin/XSS-markdown/SSRF/secrets/
+headers/rate-limits/cookies/free-only on top of the Batch 1–3 fixes
+(SSRF DNS check, body cap, redirect key stripping, stream cap).
+Findings fixed in this batch: (1) no app-level security headers —
+added CSP (frame-ancestors 'none', object-src 'none'; dev-only
+unsafe-eval for React dev), HSTS (production), X-Frame-Options DENY,
+nosniff, Referrer-Policy, Permissions-Policy in next.config.ts,
+repeated at the Nginx edge; verified live. (2) `.gitignore` had
+`.env` commented out — uncommented, TLS keys/dumps ignored.
+(3) Dependency audit: 1 moderate dev-only esbuild advisory
+(GHSA-67mh-4wv8-2f99 via @esbuild-kit) fixed with a pnpm override;
+`pnpm audit` and `pnpm audit --prod` both clean. Production env
+validation verified fail-closed (https BETTER_AUTH_URL + secure
+cookies required). Residual accepted risks: KI-004 (no external
+provider verified — mock-only live), KI-005 (free-only cannot
+guarantee zero provider charges), CSP unsafe-inline for Next inline
+scripts (nonce policy is future hardening), SSRF DNS TOCTOU
+documented in section 13. No secret exposure found; deploy secrets
+exist only in /opt/orvyneloa/.env (600) on the VPS.

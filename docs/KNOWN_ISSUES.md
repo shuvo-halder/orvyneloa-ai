@@ -26,7 +26,7 @@ Application code for Phases 01–06 is on `master` (227 unit tests). Remaining i
 ## KI-002 — Docker and Docker Compose Are Not Installed Locally
 
 - **Severity:** High for Phase 01/07 verification
-- **Status:** OPEN — tracked as gate issue #40 (production batch)
+- **Status:** FIXED for the gate (2026-12-23): PostgreSQL 16.16 + Docker on the VPS ran migrations/compose/live stack; dev VM still has no Docker, so the production image build itself is unverified
 - **Related task:** MN-P01-008, MN-P07-005
 - **Description:** Docker CLI and Compose are unavailable in the local environment.
 - **Reproduction:**
@@ -112,7 +112,7 @@ Application code for Phases 01–06 is on `master` (227 unit tests). Remaining i
 ## KI-008 — Docker/Nginx Streaming Behavior Is Unverified
 
 - **Severity:** Medium
-- **Status:** OPEN
+- **Status:** FIXED for the live edge (2026-12-23): SSE verified unbuffered through Caddy (flush_interval -1) on ai.omeluvo.online; repo Nginx config (proxy_buffering off) authored but not the live edge
 - **Related task:** MN-P07-006
 - **Description:** SSE through Nginx and any existing VPS reverse proxy has not been tested because no application or deployment exists.
 - **Reproduction:** Not applicable yet.
@@ -126,7 +126,7 @@ Application code for Phases 01–06 is on `master` (227 unit tests). Remaining i
 ## KI-009 — Resource Usage on the Target VPS Is Unmeasured
 
 - **Severity:** Medium
-- **Status:** OPEN
+- **Status:** FIXED (2026-12-23): measured on the 3.6GB VPS — app ~60MiB, db ~67MiB RAM at idle/health; standalone RSS ~118MB locally; limits set 768m/512m
 - **Related task:** MN-P07-008
 - **Description:** The 2–4 GB RAM target is a planning assumption, not a measurement.
 - **Reproduction:** Not applicable yet.

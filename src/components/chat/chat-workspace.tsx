@@ -371,6 +371,11 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   // enabled in settings (the API 422s otherwise — a doomed button).
   const [summarizationEnabled, setSummarizationEnabled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  // Live-E2E race (issue #33): a slow initial load resolving AFTER a
+  // send replaced messages/activeLeaf with the pre-send snapshot
+  // (leaf null -> empty path, reply invisible despite DB completion).
+  // Only the latest load may apply; sends invalidate in-flight loads.
+  const loadSeqRef = useRef(0);
 
   // Issue #53: abort on unmount or conversation change. With the
   // key={conversationId} remount this fires for the old conversation
@@ -381,10 +386,12 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
 
   const load = useCallback(
     async (options?: { reconcileStreaming?: boolean }) => {
+      const seq = ++loadSeqRef.current;
       try {
         const response = await fetch(
           `/api/conversations/${encodeURIComponent(conversationId)}/messages?branch=all`,
         );
+        if (seq !== loadSeqRef.current) return; // superseded by a send/newer load
         if (!response.ok) throw new Error("load failed");
         const data = (await response.json()) as {
           items: ApiMessage[];
@@ -409,9 +416,11 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           })),
         );
       } catch {
-        setError("Could not load this conversation. The database may be unavailable.");
+        if (seq === loadSeqRef.current) {
+          setError("Could not load this conversation. The database may be unavailable.");
+        }
       } finally {
-        setLoading(false);
+        if (seq === loadSeqRef.current) setLoading(false);
       }
     },
     [conversationId],
@@ -445,7 +454,9 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
 
   const displayedMessages = getActivePath(
     messages,
-    activeLeafId === undefined ? (messages.at(-1)?.id ?? null) : activeLeafId,
+    activeLeafId === undefined || activeLeafId === null
+      ? (messages.at(-1)?.id ?? null)
+      : activeLeafId,
   );
 
   async function handleSwitchBranch(leafMessageId: string) {
@@ -474,6 +485,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     // Issue #62: never send while the initial load is in flight —
     // its replace would swallow the optimistic/streamed reply.
     if (streaming || loading) return;
+    loadSeqRef.current += 1;
     const selection = readModelSelection();
     const tempUserId = `tmp-${crypto.randomUUID()}`;
     const tempAssistantId = `tmp-${crypto.randomUUID()}`;
@@ -554,11 +566,16 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
           // Edit targets the real row) and whichever assistant id
           // the streaming bubble currently has (temp, first-attempt
           // real, then fallback real).
+          // Capture BEFORE reassigning assistantId below: the state
+          // updater runs later and would otherwise read the new
+          // real id, so the temp bubble would never match/remap and
+          // the displayed path would go empty (live E2E, issue #33).
+          const currentAssistantId = assistantId;
           setMessages((current) =>
             remapTempMessageIds(current, {
               tempUserId,
               realUserId,
-              currentAssistantId: assistantId,
+              currentAssistantId,
               realAssistantId,
             }),
           );
@@ -657,6 +674,7 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
     tempAssistantId: string;
     failureMessage: string;
   }): Promise<"drained" | "aborted" | "failed"> {
+    loadSeqRef.current += 1;
     let assistantId = opts.tempAssistantId;
     const patchAssistant = (patch: Partial<MockMessage>) => {
       setMessages((current) => current.map((m) => (m.id === assistantId ? { ...m, ...patch } : m)));
@@ -684,11 +702,12 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
       let doneReceived = false;
       await consumeChatSseStream(response, {
         onMessageCreated: (realUserId, realAssistantId) => {
+          const currentAssistantId = assistantId;
           setMessages((current) =>
             remapTempMessageIds(current, {
               tempUserId: opts.tempUserId,
               realUserId,
-              currentAssistantId: assistantId,
+              currentAssistantId,
               realAssistantId,
             }),
           );
