@@ -57,6 +57,13 @@
       "when": 1797682219391,
       "tag": "0007_settings_consent_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798024235263,
+      "tag": "0008_one_active_assistant",
+      "breakpoints": true
     }
   ]
 }

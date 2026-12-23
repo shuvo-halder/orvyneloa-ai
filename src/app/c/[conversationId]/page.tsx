@@ -14,7 +14,9 @@ export default async function ChatPage({
 
   return (
     <WorkspaceShell activeConversationId={conversationId} headerTitle="Orvyneloa chat">
-      <ChatWorkspace conversationId={conversationId} />
+      {/* Issue #53: key forces a fresh workspace per conversation —
+          no state/stream leak when navigating /c/A -> /c/B. */}
+      <ChatWorkspace key={conversationId} conversationId={conversationId} />
     </WorkspaceShell>
   );
 }

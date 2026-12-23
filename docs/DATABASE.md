@@ -165,6 +165,7 @@ Indexes:
 - `(parent_message_id)` for branch traversal.
 - Unique partial index on `(conversation_id, idempotency_key)` where `idempotency_key is not null`.
 - Partial index on `status` where `status in ('pending','streaming')` for stale-stream reconciliation.
+- Partial UNIQUE index `messages_one_active_assistant_per_conversation` on `conversation_id` where `role='assistant' and status in ('pending','streaming')` (migration `0008`, issue #50): at most one active assistant per conversation, enforced by the database; violations surface as HTTP 409 `STREAM_ACTIVE`. Branch switch and context reset are refused (409) while a stream is active.
 - `(conversation_id, role, created_at)` for export/search support.
 - GIN index on a generated `search_vector` for full-text content search.
 

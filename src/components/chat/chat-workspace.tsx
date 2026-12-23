@@ -28,6 +28,16 @@ import { useMockStore } from "@/lib/chat/use-mock-store";
  * - All other (database) conversations use POST /api/chat SSE.
  */
 
+/**
+ * Abort the in-flight real stream, if any (issue #53). Called on
+ * unmount / conversation change so generation cannot outlive the
+ * workspace that owns its Stop button and state closures.
+ */
+export function abortActiveStream(ref: { current: AbortController | null }): void {
+  ref.current?.abort();
+  ref.current = null;
+}
+
 function MockChatWorkspace({ conversationId }: { conversationId: string }) {
   const { state, ready, update } = useMockStore();
   const conversation = state.conversations.find((c) => c.id === conversationId);
@@ -80,6 +90,7 @@ function MockChatWorkspace({ conversationId }: { conversationId: string }) {
       const interruptedId = streamingIdRef.current;
       if (interruptedId) {
         streamingIdRef.current = null;
+        setStreamingId(null);
         update((current) =>
           updateMockMessage(current, conversationId, interruptedId, { status: "cancelled" }),
         );
@@ -360,6 +371,13 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
   // enabled in settings (the API 422s otherwise — a doomed button).
   const [summarizationEnabled, setSummarizationEnabled] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Issue #53: abort on unmount or conversation change. With the
+  // key={conversationId} remount this fires for the old conversation
+  // before the new workspace mounts.
+  useEffect(() => {
+    return () => abortActiveStream(abortRef);
+  }, [conversationId]);
 
   const load = useCallback(
     async (options?: { reconcileStreaming?: boolean }) => {
@@ -961,8 +979,11 @@ function RealChatWorkspace({ conversationId }: { conversationId: string }) {
 }
 
 export function ChatWorkspace({ conversationId }: { conversationId: string }) {
+  // Issue #53: key by conversation so navigating /c/A -> /c/B remounts
+  // with fresh state (and runs the old instance's abort/cleanup)
+  // instead of reusing state, timers, and stream closures.
   if (conversationId.startsWith("mock-")) {
-    return <MockChatWorkspace conversationId={conversationId} />;
+    return <MockChatWorkspace key={conversationId} conversationId={conversationId} />;
   }
-  return <RealChatWorkspace conversationId={conversationId} />;
+  return <RealChatWorkspace key={conversationId} conversationId={conversationId} />;
 }

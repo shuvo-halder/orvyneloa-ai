@@ -136,6 +136,9 @@ export function handleApiError(error: unknown): NextResponse {
       })),
     });
   }
+  if (error instanceof Error && error.name === "ActiveStreamConflictError") {
+    return errorResponse("STREAM_ACTIVE", error.message, 409);
+  }
   if (error instanceof Error && error.name === "ConversationValidationError") {
     return errorResponse("VALIDATION_ERROR", error.message, 422);
   }

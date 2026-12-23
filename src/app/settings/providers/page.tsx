@@ -1,8 +1,9 @@
-﻿"use client";
+"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { routingSettingsPatch } from "@/lib/validation/settings";
 
 interface ProviderItem {
   slug: string;
@@ -33,6 +34,8 @@ export default function ProviderSettingsPage() {
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const settingsSeqRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -105,9 +108,18 @@ export default function ProviderSettingsPage() {
     }
   }
 
-  async function patchSettings(patch: Partial<SettingsState>) {
-    if (!settings) return;
+  async function patchSettings(
+    patch: Partial<SettingsState> & {
+      confirmFreeOnlyDisable?: boolean;
+      confirmFallbackConsent?: boolean;
+    },
+  ) {
+    if (!settings || savingSettings) return;
+    // Issue #52: sequence guard so a stale rollback cannot overwrite
+    // a newer successful save; busy state blocks overlapping PATCHes.
+    const seq = ++settingsSeqRef.current;
     const previous = settings;
+    setSavingSettings(true);
     setSettings({ ...settings, ...patch });
     setError(null);
     try {
@@ -116,12 +128,27 @@ export default function ProviderSettingsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
-      if (!response.ok) throw new Error("settings failed");
+      if (!response.ok) {
+        // Surface the server's real reason (issue #52: the old generic
+        // "database required" message hid 422 confirmation errors).
+        let message = "Could not save settings.";
+        try {
+          const data = (await response.json()) as { error?: { message?: string } };
+          if (data?.error?.message) message = data.error.message;
+        } catch {
+          // Generic fallback.
+        }
+        throw new Error(message);
+      }
       const updated = (await response.json()) as SettingsState;
-      setSettings(updated);
-    } catch {
-      setSettings(previous);
-      setError("Could not save settings. A running database is required.");
+      if (settingsSeqRef.current === seq) setSettings(updated);
+    } catch (caught) {
+      if (settingsSeqRef.current === seq) {
+        setSettings(previous);
+        setError(caught instanceof Error ? caught.message : "Could not save settings.");
+      }
+    } finally {
+      if (settingsSeqRef.current === seq) setSavingSettings(false);
     }
   }
 
@@ -211,13 +238,18 @@ export default function ProviderSettingsPage() {
             type="checkbox"
             className="mt-0.5 size-4"
             checked={settings?.freeOnly ?? true}
-            disabled={!settings}
+            disabled={!settings || savingSettings}
             onChange={(event) => {
               const next = event.target.checked;
-              if (!next && !window.confirm("Disable free-only mode? Paid models may be used.")) {
+              if (
+                !next &&
+                !window.confirm(
+                  "Disable free-only mode? Paid or unknown-price models may then be used and charged by providers.",
+                )
+              ) {
                 return;
               }
-              void patchSettings({ freeOnly: next });
+              void patchSettings(routingSettingsPatch("freeOnly", next));
             }}
           />
           <span>
@@ -233,7 +265,7 @@ export default function ProviderSettingsPage() {
             type="checkbox"
             className="mt-0.5 size-4"
             checked={settings?.summarizationEnabled ?? false}
-            disabled={!settings}
+            disabled={!settings || savingSettings}
             onChange={(event) => void patchSettings({ summarizationEnabled: event.target.checked })}
           />
           <span>
@@ -249,8 +281,19 @@ export default function ProviderSettingsPage() {
             type="checkbox"
             className="mt-0.5 size-4"
             checked={settings?.fallbackEnabled ?? false}
-            disabled={!settings}
-            onChange={(event) => void patchSettings({ fallbackEnabled: event.target.checked })}
+            disabled={!settings || savingSettings}
+            onChange={(event) => {
+              const next = event.target.checked;
+              if (
+                next &&
+                !window.confirm(
+                  "Enable provider fallback? If the selected provider fails before streaming starts, the request may be retried through another consented eligible provider.",
+                )
+              ) {
+                return;
+              }
+              void patchSettings(routingSettingsPatch("fallbackEnabled", next));
+            }}
           />
           <span>
             <span className="font-medium">Provider fallback (default off)</span>

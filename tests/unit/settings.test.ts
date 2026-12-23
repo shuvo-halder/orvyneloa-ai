@@ -78,3 +78,29 @@ describe("usage window (MN-P06-005 foundation)", () => {
     expect(usageQuerySchema.parse({}).limit).toBe(50);
   });
 });
+
+describe("routingSettingsPatch (issue #52)", () => {
+  it("carries confirmation flags the server requires", async () => {
+    const { routingSettingsPatch, validateSettingsPatch } =
+      await import("@/lib/validation/settings");
+    expect(routingSettingsPatch("freeOnly", false)).toEqual({
+      freeOnly: false,
+      confirmFreeOnlyDisable: true,
+    });
+    expect(routingSettingsPatch("freeOnly", true)).toEqual({ freeOnly: true });
+    expect(routingSettingsPatch("fallbackEnabled", true)).toEqual({
+      fallbackEnabled: true,
+      confirmFallbackConsent: true,
+    });
+    expect(routingSettingsPatch("fallbackEnabled", false)).toEqual({ fallbackEnabled: false });
+    // Every generated patch passes server-side validation (no 422).
+    for (const patch of [
+      routingSettingsPatch("freeOnly", false),
+      routingSettingsPatch("freeOnly", true),
+      routingSettingsPatch("fallbackEnabled", true),
+      routingSettingsPatch("fallbackEnabled", false),
+    ]) {
+      expect(validateSettingsPatch(patch)).toBeNull();
+    }
+  });
+});

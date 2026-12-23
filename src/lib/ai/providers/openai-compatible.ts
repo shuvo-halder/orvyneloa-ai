@@ -1,3 +1,4 @@
+import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -32,8 +33,8 @@ export interface OpenAICompatibleConfig {
   /** Test seam: replaces global fetch inside the AI SDK provider. */
   fetchImpl?: typeof fetch;
   /**
-   * Test seam (issue #32): DNS-publicness resolver used by the secure
-   * fetch wrapper. Production defaults to a real DNS lookup.
+   * DNS-publicness resolver override (issues #32/#49). When omitted
+   * and no test fetchImpl is injected, a real dns.lookup check runs.
    */
   resolvePublicHost?: (hostname: string) => Promise<boolean>;
 }
@@ -60,10 +61,10 @@ export function validateOpenAICompatibleConfig(config: {
     }
     if (url.hash) issues.push("baseURL must not contain a fragment");
 
-    const allowed = config.allowedHosts.map((h) => h.trim().toLowerCase()).filter(Boolean);
+    const allowed = config.allowedHosts.map(normalizeHostname).filter(Boolean);
     if (allowed.length === 0) {
       issues.push("allowedHosts must not be empty");
-    } else if (!allowed.includes(url.hostname.toLowerCase())) {
+    } else if (!allowed.includes(normalizeHostname(url.hostname))) {
       issues.push("baseURL host is not on the allowlist");
     }
   }
@@ -205,7 +206,7 @@ function mapFinishReason(reason: string): "stop" | "length" | "content_filter" |
  * IPv4 and IPv6 (including IPv4-mapped IPv6).
  */
 export function isNonPublicIp(literal: string): boolean {
-  const ip = literal.trim().toLowerCase();
+  const ip = normalizeHostname(literal);
   // Unwrap IPv4-mapped IPv6 (::ffff:a.b.c.d).
   const mapped = ip.startsWith("::ffff:") ? ip.slice("::ffff:".length) : ip;
   const family = isIP(mapped);
@@ -246,6 +247,38 @@ export function isNonPublicIp(literal: string): boolean {
   return true; // not an IP literal at all — caller decides; fail closed here
 }
 
+/** WHATWG URL hostnames keep brackets on IPv6 literals (issue #49). */
+export function normalizeHostname(hostname: string): string {
+  const host = hostname.trim().toLowerCase();
+  return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+}
+
+type LookupFn = (
+  hostname: string,
+  options: { all: true },
+) => Promise<Array<{ address: string; family: number }>>;
+
+/**
+ * Default production DNS check (issue #49): the hostname must resolve
+ * and EVERY returned address must be public. Fails closed on lookup
+ * errors or empty results. Note: fetch re-resolves, so a TTL-0
+ * rebinding TOCTOU window remains; address pinning would need a
+ * custom agent (documented residual risk in docs/SECURITY.md).
+ */
+export async function resolvePublicHostname(
+  hostname: string,
+  lookupFn: LookupFn = lookup as LookupFn,
+): Promise<boolean> {
+  const host = normalizeHostname(hostname);
+  if (isIP(host) !== 0) return !isNonPublicIp(host);
+  try {
+    const addresses = await lookupFn(host, { all: true });
+    return addresses.length > 0 && addresses.every((a) => !isNonPublicIp(a.address));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Wrap a fetch implementation for provider calls (issue #32):
  * - every request URL must be https and on the operator allowlist;
@@ -254,9 +287,10 @@ export function isNonPublicIp(literal: string): boolean {
  *   hop re-validates the same rules (a compromised/misbehaving
  *   upstream cannot bounce conversation context to internal hosts).
  *
- * `resolvePublic` is a test seam for the DNS-resolution check; in
- * production it does a real lookup and rejects when the hostname
- * resolves to any non-public address.
+ * `resolvePublic` overrides the DNS-resolution check (test seam);
+ * when omitted here no DNS check runs, so production callers must
+ * pass one — createOpenAICompatibleAdapter wires the real
+ * dns.lookup-based resolvePublicHostname by default (issue #49).
  */
 export function createSecureProviderFetch(options: {
   allowedHosts: readonly string[];
@@ -264,7 +298,7 @@ export function createSecureProviderFetch(options: {
   resolvePublic?: (hostname: string) => Promise<boolean>;
   maxRedirects?: number;
 }): typeof fetch {
-  const allowed = new Set(options.allowedHosts.map((h) => h.trim().toLowerCase()).filter(Boolean));
+  const allowed = new Set(options.allowedHosts.map(normalizeHostname).filter(Boolean));
   const baseFetch = options.fetchImpl ?? fetch;
   const maxRedirects = options.maxRedirects ?? 3;
 
@@ -276,7 +310,7 @@ export function createSecureProviderFetch(options: {
       throw new Error("Invalid provider URL");
     }
     if (url.protocol !== "https:") throw new Error("Provider URL must use https");
-    const host = url.hostname.toLowerCase();
+    const host = normalizeHostname(url.hostname);
     if (!allowed.has(host)) throw new Error("Provider host is not on the allowlist");
     if (isIP(host) !== 0 && isNonPublicIp(host)) {
       throw new Error("Provider host resolves to a non-public address");
@@ -349,7 +383,11 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
     fetch: createSecureProviderFetch({
       allowedHosts: config.allowedHosts,
       fetchImpl: config.fetchImpl,
-      resolvePublic: config.resolvePublicHost,
+      // Issue #49: production (no injected test fetch) always gets
+      // the real DNS publicness check; tests injecting fetchImpl
+      // must opt in via resolvePublicHost explicitly.
+      resolvePublic:
+        config.resolvePublicHost ?? (config.fetchImpl ? undefined : resolvePublicHostname),
     }),
   });
 

@@ -99,3 +99,41 @@ describe("serializeMessage", () => {
     expect("idempotencyKey" in serialized).toBe(false);
   });
 });
+
+describe("one-active-assistant enforcement (issue #50)", () => {
+  it("recognizes the partial unique index violation by constraint name", async () => {
+    const { isActiveStreamUniqueViolation, ActiveStreamConflictError } =
+      await import("@/lib/db/repositories/messages");
+    expect(
+      isActiveStreamUniqueViolation({
+        code: "23505",
+        constraint: "messages_one_active_assistant_per_conversation",
+      }),
+    ).toBe(true);
+    expect(
+      isActiveStreamUniqueViolation({
+        code: "23505",
+        cause: new Error(
+          'duplicate key value violates unique constraint "messages_one_active_assistant_per_conversation"',
+        ),
+      }),
+    ).toBe(true);
+    // Idempotency-key violations must NOT be misread as stream conflicts.
+    expect(
+      isActiveStreamUniqueViolation({
+        code: "23505",
+        constraint: "messages_conversation_idempotency_unique",
+      }),
+    ).toBe(false);
+    expect(new ActiveStreamConflictError().name).toBe("ActiveStreamConflictError");
+  });
+});
+
+describe("stale active-assistant reconciliation (issue #51)", () => {
+  it("maps stale streaming to interrupted and stale pending to failed", async () => {
+    const { staleReconcileTargetStatus } = await import("@/lib/db/repositories/messages");
+    expect(staleReconcileTargetStatus("streaming")).toBe("interrupted");
+    expect(staleReconcileTargetStatus("pending")).toBe("failed");
+    expect(staleReconcileTargetStatus("completed")).toBeNull();
+  });
+});

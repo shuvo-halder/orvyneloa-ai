@@ -2,6 +2,10 @@ import { and, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from "driz
 
 import type { Db } from "@/lib/db/client";
 import { aiModels, conversations, messages } from "@/lib/db/schema";
+import {
+  ActiveStreamConflictError,
+  hasActiveStreamingAssistant,
+} from "@/lib/db/repositories/messages";
 import type {
   CreateConversationInput,
   UpdateConversationInput,
@@ -192,6 +196,14 @@ export async function resetConversationContext(
   userId: string,
   conversationId: string,
 ): Promise<ConversationRow | null> {
+  // Issue #50: resetting context mid-stream would be undone by the
+  // in-flight finalize; refuse while a stream is active. Ownership
+  // is checked first so foreign ids still return null (404).
+  const owned = await getOwnedConversation(db, userId, conversationId);
+  if (!owned) return null;
+  if (await hasActiveStreamingAssistant(db, conversationId)) {
+    throw new ActiveStreamConflictError();
+  }
   const [row] = await db
     .update(conversations)
     .set({ activeLeafMessageId: null, updatedAt: new Date() })

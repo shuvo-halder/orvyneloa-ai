@@ -4,7 +4,9 @@ import {
   createOpenAICompatibleAdapter,
   createSecureProviderFetch,
   isNonPublicIp,
+  normalizeHostname,
   normalizeProviderSdkError,
+  resolvePublicHostname,
   validateOpenAICompatibleConfig,
 } from "@/lib/ai/providers/openai-compatible";
 import type { ProviderChatRequest, ProviderEvent } from "@/lib/ai/providers/types";
@@ -214,6 +216,44 @@ describe("secure provider fetch (issue #32)", () => {
     await expect(secureFetch("https://api.example.test/x", {})).rejects.toThrow(
       /non-public address/,
     );
+  });
+
+  it("rejects bracketed IPv6 literals in non-public ranges (issue #49)", async () => {
+    expect(normalizeHostname("[::1]")).toBe("::1");
+    expect(isNonPublicIp("[::1]")).toBe(true);
+    expect(isNonPublicIp("[fe80::1]")).toBe(true);
+    const secureFetch = createSecureProviderFetch({
+      allowedHosts: ["[::1]", "api.example.test"],
+      fetchImpl: (async () => new Response("never", { status: 200 })) as typeof fetch,
+    });
+    await expect(secureFetch("https://[::1]/x", {})).rejects.toThrow(/non-public address/);
+  });
+
+  it("default DNS resolver fails closed on private/mixed/failed lookups (issue #49)", async () => {
+    const lookupReturning =
+      (addresses: string[]) =>
+      async () =>
+        addresses.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    await expect(
+      resolvePublicHostname("api.example.test", lookupReturning(["93.184.216.34"])),
+    ).resolves.toBe(true);
+    await expect(
+      resolvePublicHostname("api.example.test", lookupReturning(["169.254.169.254"])),
+    ).resolves.toBe(false);
+    await expect(
+      resolvePublicHostname(
+        "api.example.test",
+        lookupReturning(["93.184.216.34", "127.0.0.1"]),
+      ),
+    ).resolves.toBe(false);
+    await expect(resolvePublicHostname("api.example.test", lookupReturning([]))).resolves.toBe(
+      false,
+    );
+    await expect(
+      resolvePublicHostname("api.example.test", async () => {
+        throw new Error("ENOTFOUND");
+      }),
+    ).resolves.toBe(false);
   });
 
   it("caps redirect chains", async () => {
