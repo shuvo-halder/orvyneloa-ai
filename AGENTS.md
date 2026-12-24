@@ -38,7 +38,7 @@ Never assume the working tree is clean. Preserve user changes. Never recreate co
 - PostgreSQL is the only stateful application datastore for the MVP.
 - Do not add Redis, Kubernetes, a vector database, or unnecessary microservices.
 - Do not require Ollama, local LLM inference, a GPU, or model weights.
-- Provider credentials remain server-side environment variables for the MVP.
+- Provider credentials: encrypted at rest in the DB via the admin panel (AES-256-GCM, master key in server env only, owner decision 2026-12-24); legacy env slot remains a Gemini fallback. Keys are write-only (masked last-4).
 - Browser clients must never call AI providers directly.
 - All protected pages and APIs require server-side authentication and resource ownership checks.
 - Persist every conversation and message in PostgreSQL.

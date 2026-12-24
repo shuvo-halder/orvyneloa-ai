@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { parseMasterKey } from "@/lib/security/credential-crypto";
+
 /**
  * Server-side environment validation.
  *
@@ -87,6 +89,13 @@ const serverEnvSchema = z
     PROVIDER_FALLBACK_DEFAULT: booleanFromString(false),
     PROVIDER_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(60000),
     PROVIDER_IDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
+
+    /**
+     * Master key (base64/hex, 32 bytes) encrypting provider API keys
+     * stored via the admin panel. Server env only; losing it makes
+     * stored keys unrecoverable (re-enter them in the panel).
+     */
+    PROVIDER_CREDENTIALS_MASTER_KEY: z.string().optional(),
 
     OPENAI_COMPATIBLE_ENABLED: booleanFromString(false),
     OPENAI_COMPATIBLE_BASE_URL: optionalUrl,
@@ -187,6 +196,17 @@ const serverEnvSchema = z
           message: "DATABASE_URL must start with postgres:// or postgresql://",
         });
       }
+    }
+
+    if (
+      env.PROVIDER_CREDENTIALS_MASTER_KEY &&
+      !parseMasterKey(env.PROVIDER_CREDENTIALS_MASTER_KEY)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PROVIDER_CREDENTIALS_MASTER_KEY"],
+        message: "must be a base64 or hex encoded 32-byte key when set",
+      });
     }
 
     // An enabled external provider must be completely and safely configured.

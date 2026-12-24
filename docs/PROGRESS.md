@@ -1,11 +1,11 @@
 # Orvyneloa — Project Progress
 
 - **Current version:** `0.1.0-alpha` (no license selected)
-- **Last updated:** 2026-12-23 (production batch + deploy, issues #33/#40–#47)
+- **Last updated:** 2026-12-24 (multi-provider admin API-key panel, migration 0009)
 - **Current phase:** Phases 01–06 + Phase 07 production code complete; live-DB gate passed; deployed to https://ai.omeluvo.online (mock-only). Phase 08 formal release/tag pending owner approval.
 - **Last merged work:** Issue-fix Batch 3, Low #66–#82, PR #85, merge `0ebeed3` (2026-12-23). Batch 1 High #49–#53 = PR #83; Batch 2 Medium #54–#65 = PR #84.
 - **Deployment:** LIVE 2026-12-23 at https://ai.omeluvo.online (VPS 40.121.6.90, Caddy + Let's Encrypt, app+Postgres containers, migrations 0000–0008, admin provisioned). Zone (zone.omeluvo.online) verified still 200.
-- **External providers:** adapter integrated (Phase 04) but no provider verified or enabled; mock provider only.
+- **External providers:** Gemini/Groq/OpenRouter seeded verified-free (2026-12-23/24); keys via admin panel /admin/providers (AES-256-GCM at rest, write-only). Mock fallback remains.
 
 ## Implemented (on `master`)
 
@@ -16,7 +16,7 @@
 - Phase 04: AI gateway — provider contract, deterministic mock provider, Vercel AI SDK OpenAI-compatible adapter (disabled), fail-closed free-only eligibility, context builder, SSE streaming orchestrator, usage logging. MN-P04-001…009 REVIEW.
 - Phase 05: context budgeting/truncation/reset, opt-in local summarization, branching/edit/regenerate, Markdown/JSON export, retry/recovery. MN-P05-001…008 REVIEW.
 - Phase 06: settings persistence/API/UI, provider/model management with consent + pricing verification, usage overview, data export/deletion. MN-P06-001…006 REVIEW.
-- Migrations: `drizzle/0000`–`0008` (`0008_one_active_assistant.sql` from issue #50).
+- Migrations: `drizzle/0000`–`0009` (`0009_admin_provider_keys.sql`: provider_credentials, admin_audit_logs, legacy slug rename, provider/model seed).
 - Rename ModelNest → Orvyneloa completed everywhere (issue #34); historical SESSION_LOG entries retain the old name.
 
 REVIEW means code-complete and unit/build-verified without a database; live DB and authenticated-browser behavior are not yet verified (ADR-021). Do not move REVIEW tasks to DONE without live evidence.

@@ -648,3 +648,21 @@ VPS DB seeded (mock provider/models preserved + Google Gemini
 provider/model + owner consent); env base URL/allowlist set with
 OPENAI_COMPATIBLE_ENABLED=false until the owner enters an AI Studio
 key via a temporary one-time secure form. No external request made yet.
+
+
+## 2026-12-24 — Multi-provider admin API-key panel
+
+Owner asked for an admin panel to add API keys himself. Built:
+Gemini/Groq/OpenRouter fixed-endpoint catalog (SSRF protections
+unchanged), `provider_credentials` AES-256-GCM at rest (master key
+`PROVIDER_CREDENTIALS_MASTER_KEY` in server env only; losing it =
+re-enter keys), write-only masked keys, admin-only `/admin/providers`
+UI + `/api/admin/providers*` (origin check, rate limits, audit log),
+consent recorded on save/enable, Test connection via secure fetch,
+chat gateway resolves key by slug (legacy env slot = Gemini
+fallback), auto/fallback/selector skip key-less external models.
+Migration `0009`: credential/audit tables, legacy slug rename/merge,
+provider + verified-free model seed (Gemini 3.5 Flash-Lite
+2026-12-23; Groq gpt-oss-120b/20b and OpenRouter
+google/gemma-4-31b-it:free verified 2026-12-24, re-verify by
+2027-01-23). Cerebras dropped (card trial only).

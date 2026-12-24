@@ -13,20 +13,24 @@ import {
 import type { ModelDefinition } from "@/lib/ai/providers/types";
 
 describe("registry (MN-P04-004)", () => {
-  it("ships mock enabled and external provider disabled with no models", () => {
+  it("ships mock enabled and external providers disabled in registry (admin panel)", () => {
     expect(getProviderBySlug("mock")?.isEnabled).toBe(true);
     expect(getProviderBySlug("mock")?.requiresConsent).toBe(false);
 
-    const external = getProviderBySlug("openai-compatible");
-    expect(external?.isEnabled).toBe(false);
-    expect(external?.requiresConsent).toBe(true);
-    expect(listModelsByProvider("openai-compatible")).toEqual([]);
+    for (const slug of ["gemini", "groq", "openrouter"]) {
+      const external = getProviderBySlug(slug);
+      expect(external?.isEnabled).toBe(false);
+      expect(external?.requiresConsent).toBe(true);
+      expect(listModelsByProvider(slug).length).toBeGreaterThan(0);
+    }
+    // Legacy single-slot slug resolves to Gemini.
+    expect(getProviderBySlug("openai-compatible")?.slug).toBe("gemini");
   });
 
   it("exposes mock models with capabilities and limits", () => {
     expect(getModelById("mock-fast")?.contextWindow).toBe(32000);
     expect(getModelById("mock-deep")?.capabilities).toContain("streaming");
-    expect(MODELS.every((m) => m.providerSlug === "mock")).toBe(true);
+    expect(MODELS.filter((m) => m.providerSlug === "mock")).toHaveLength(2);
   });
 
   it("validates every shipped definition", () => {

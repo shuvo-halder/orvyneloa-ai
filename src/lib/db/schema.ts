@@ -108,6 +108,40 @@ export const rateLimits = pgTable(
   (table) => [index("rate_limits_expires_at_idx").on(table.expiresAt)],
 );
 
+/**
+ * Provider API keys added in the admin panel (2026-12-24).
+ * AES-256-GCM ciphertext only; the master key lives in the server
+ * environment (PROVIDER_CREDENTIALS_MASTER_KEY), never in the DB.
+ * `keyLast4` is the only key-derived value ever shown in the UI.
+ */
+export const providerCredentials = pgTable("provider_credentials", {
+  providerId: uuid("provider_id")
+    .primaryKey()
+    .references(() => aiProviders.id, { onDelete: "cascade" }),
+  ciphertext: text("ciphertext").notNull(),
+  iv: text("iv").notNull(),
+  authTag: text("auth_tag").notNull(),
+  keyLast4: text("key_last4").notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => user.id, {
+    onDelete: "set null",
+  }),
+  ...timestamps,
+});
+
+/** Admin actions audit trail (never contains key material). */
+export const adminAuditLogs = pgTable(
+  "admin_audit_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => user.id, { onDelete: "set null" }),
+    action: text("action").notNull(),
+    providerSlug: text("provider_slug"),
+    detail: text("detail"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("admin_audit_logs_created_idx").on(table.createdAt)],
+);
+
 export const aiProvidersRelations = relations(aiProviders, ({ many }) => ({
   models: many(aiModels),
 }));
