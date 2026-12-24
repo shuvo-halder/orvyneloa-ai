@@ -257,7 +257,11 @@ Max output tokens: 65,536
 Capabilities: streaming, text
 Verification date (UTC): 2026-12-23
 Verified by: owner-directed check (official docs + pricing pages)
-Last test request: pending owner API-key entry
+Last test request: 2026-12-24 owner saved key; Test/chat failed 400
+  "Please pass a valid API key" due to PR #91 placeholder-Bearer +
+  x-goog-api-key header. Auth for the OpenAI-compat endpoint is
+  Authorization: Bearer <key> (incl. AQ. auth keys; verified with
+  synthetic keys 2026-12-24). Fixed same day; owner re-Test pending.
 Observed billing/quota evidence: none yet (no key, no request made)
 Notes / limitations: free-tier prompts/outputs may be used by Google to
   improve its products (outside EEA/CH/UK paid-terms regions). Pricing

@@ -683,3 +683,22 @@ keys can be rejected as Bearer-only on the OpenAI-compatible
 endpoint; Groq/OpenRouter stay Bearer. Tests: 239/239 unit
 (+3: provider key shapes incl. synthetic 53-char AQ., paste
 normalization, auth headers), typecheck/lint/build pass.
+
+## 2026-12-24 — Gemini Bearer auth fix (reverts PR #91 header)
+
+Owner saved a rotated Gemini key; Test connection said "The provider
+returned an error." and chat failed. App log: POST
+/v1beta/openai/chat/completions -> 400 "Please pass a valid API key"
+(INVALID_ARGUMENT). Root cause: PR #91's placeholder
+`Authorization: Bearer not-used` + `x-goog-api-key` — Google's
+OpenAI-compatibility layer treats the Bearer value as the credential
+and ignores x-goog-api-key there. Verified with synthetic keys from
+the VPS: Bearer <AQ. fake> -> 400 "Invalid Auth key." (auth parsed),
+placeholder + x-goog -> 400 "Please pass a valid API key" (exact live
+error). Fix: standard Bearer <key> for every provider incl. Gemini
+AQ. keys (documented OpenAI-compat auth). Test connection now shows
+sanitized HTTP status + provider error code (e.g. "HTTP 400,
+INVALID_ARGUMENT"); upstream body/message never forwarded. Gemini
+400 bad-key messages map to authentication_failed. Also suppressed
+the AI SDK default onError console logging, which printed the full
+error object incl. requestBodyValues (prompts) and responseBody.
