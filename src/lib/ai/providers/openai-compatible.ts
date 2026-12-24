@@ -84,6 +84,29 @@ export function validateOpenAICompatibleConfig(config: {
   return issues;
 }
 
+/**
+ * Auth headers per provider. Gemini's newer `AQ.` auth keys are
+ * rejected when sent only as `Authorization: Bearer` (401
+ * ACCESS_TOKEN_TYPE_UNSUPPORTED / multiple-credentials 400 on the
+ * OpenAI-compatible endpoint); Google accepts them via
+ * `x-goog-api-key`, with a placeholder Bearer satisfying the
+ * OpenAI-compatible layer's Authorization requirement. Classic
+ * `AIza…` keys also work via `x-goog-api-key`. Other providers use
+ * the standard Bearer header.
+ */
+export function providerAuthHeaders(baseURL: string, apiKey: string): Record<string, string> {
+  let hostname = "";
+  try {
+    hostname = new URL(baseURL).hostname.toLowerCase();
+  } catch {
+    hostname = "";
+  }
+  if (hostname === "generativelanguage.googleapis.com") {
+    return { Authorization: "Bearer not-used", "x-goog-api-key": apiKey };
+  }
+  return { Authorization: `Bearer ${apiKey}` };
+}
+
 function errorStatus(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const record = error as Record<string, unknown>;
@@ -389,10 +412,14 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
     throw new Error(`Invalid OpenAI-compatible configuration: ${issues.join("; ")}`);
   }
 
+  const authHeaders = providerAuthHeaders(config.baseURL, config.apiKey);
   const provider = createOpenAICompatible({
     name: `orvyneloa-${config.slug ?? "openai-compatible"}`,
     baseURL: config.baseURL,
-    apiKey: config.apiKey,
+    // Gemini AQ. keys travel in x-goog-api-key; the SDK's Bearer
+    // value is then a placeholder (see providerAuthHeaders).
+    apiKey: authHeaders.Authorization.replace(/^Bearer /, ""),
+    headers: authHeaders,
     includeUsage: true,
     // Issue #32: all provider traffic goes through the validating
     // fetch wrapper (allowlist + https + public-IP + guarded
@@ -515,7 +542,7 @@ export async function testProviderConnection(config: {
   try {
     const response = await secureFetch(new URL(config.testPath, base).toString(), {
       method: "GET",
-      headers: { Authorization: `Bearer ${config.apiKey}` },
+      headers: providerAuthHeaders(config.baseURL, config.apiKey),
       signal: AbortSignal.timeout(config.timeoutMs ?? 10_000),
     });
     await response.body?.cancel().catch(() => undefined);

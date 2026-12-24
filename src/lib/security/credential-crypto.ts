@@ -76,14 +76,28 @@ export function maskApiKey(apiKey: string): string {
 }
 
 /**
- * Provider key shape check: 20–512 chars, no whitespace or control
- * characters. Deliberately permissive about vendor prefixes.
+ * Normalize a pasted key: trim surrounding whitespace/newlines and one
+ * pair of surrounding quotes (common copy-paste artifacts). Interior
+ * characters are never altered.
+ */
+export function normalizeApiKeyInput(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+/**
+ * Provider key shape check: 20–512 printable ASCII chars, no spaces.
+ * Deliberately permissive about vendor formats — Gemini classic
+ * `AIza…` (39), Gemini auth keys `AQ.…` (~53, dot/underscore/hyphen),
+ * Groq `gsk_…`, OpenRouter `sk-or-…` all pass.
  */
 export function isValidApiKeyShape(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length >= 20 &&
-    value.length <= 512 &&
-    !/[\s\u0000-\u001f\u007f]/.test(value)
-  );
+  return typeof value === "string" && /^[!-~]{20,512}$/.test(value);
 }

@@ -2,7 +2,10 @@ import { randomBytes } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { testProviderConnection } from "@/lib/ai/providers/openai-compatible";
+import {
+  providerAuthHeaders,
+  testProviderConnection,
+} from "@/lib/ai/providers/openai-compatible";
 import {
   EXTERNAL_PROVIDERS,
   getExternalProviderConfig,
@@ -14,6 +17,7 @@ import {
   encryptApiKey,
   isValidApiKeyShape,
   maskApiKey,
+  normalizeApiKeyInput,
   parseMasterKey,
 } from "@/lib/security/credential-crypto";
 
@@ -53,6 +57,37 @@ describe("credential crypto (admin panel)", () => {
     expect(isValidApiKeyShape("short")).toBe(false);
     expect(isValidApiKeyShape("has space in the middle of key value")).toBe(false);
     expect(isValidApiKeyShape(12345)).toBe(false);
+  });
+
+  it("accepts every provider key format incl. Gemini AQ. auth keys", () => {
+    // Synthetic fakes only — shapes mirror the real formats.
+    const aqKey = `AQ.${"Ab8RN9xQ".repeat(6)}a_`; // 53 chars, dot/underscore/hyphen
+    expect(aqKey).toHaveLength(53);
+    expect(isValidApiKeyShape(aqKey)).toBe(true);
+    expect(isValidApiKeyShape(`AIza${"SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"}`)).toBe(true);
+    expect(isValidApiKeyShape(`gsk_${"a1B2c3D4".repeat(6)}`)).toBe(true);
+    expect(isValidApiKeyShape(`sk-or-v1-${"0123456789abcdef".repeat(4)}`)).toBe(true);
+  });
+
+  it("normalizes whitespace/quote-padded pastes before shape check", () => {
+    const aqKey = `AQ.${"Ab8RN9xQ".repeat(6)}a_`;
+    expect(normalizeApiKeyInput(`  ${aqKey}\n`)).toBe(aqKey);
+    expect(normalizeApiKeyInput(`"${aqKey}"`)).toBe(aqKey);
+    expect(isValidApiKeyShape(normalizeApiKeyInput(`\n ${aqKey} \r\n`))).toBe(true);
+    expect(isValidApiKeyShape(normalizeApiKeyInput("has space in the middle of key"))).toBe(false);
+  });
+
+  it("sends Gemini keys via x-goog-api-key, others via Bearer", () => {
+    const aqKey = `AQ.${"Ab8RN9xQ".repeat(6)}a_`;
+    expect(
+      providerAuthHeaders("https://generativelanguage.googleapis.com/v1beta/openai/", aqKey),
+    ).toEqual({ Authorization: "Bearer not-used", "x-goog-api-key": aqKey });
+    expect(providerAuthHeaders("https://api.groq.com/openai/v1", "gsk_fake")).toEqual({
+      Authorization: "Bearer gsk_fake",
+    });
+    expect(providerAuthHeaders("https://openrouter.ai/api/v1", "sk-or-fake")).toEqual({
+      Authorization: "Bearer sk-or-fake",
+    });
   });
 });
 

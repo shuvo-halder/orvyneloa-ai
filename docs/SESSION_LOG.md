@@ -666,3 +666,20 @@ provider + verified-free model seed (Gemini 3.5 Flash-Lite
 2026-12-23; Groq gpt-oss-120b/20b and OpenRouter
 google/gemma-4-31b-it:free verified 2026-12-24, re-verify by
 2027-01-23). Cerebras dropped (card trial only).
+
+## 2026-12-24 — Admin panel key-save fix (consent + AQ. keys)
+
+Owner pasted a real Gemini `AQ.` auth key in the admin panel and got
+"Invalid API key submission." Root cause was NOT key format (shape
+check already accepted AQ./AIza/gsk_/sk-or-): Gemini consent was
+already on record, so the panel checkbox rendered checked+disabled
+but the UI sent `consent: false`, and the API required literal
+`true`. Fixed both sides: UI sends recorded consent; API accepts
+existing recorded consent or a fresh tick, with distinct error
+messages (key format vs consent). Pasted keys are normalized
+(trim/surrounding quotes) server-side. Gemini requests now send the
+key via `x-goog-api-key` (placeholder Bearer) because `AQ.` auth
+keys can be rejected as Bearer-only on the OpenAI-compatible
+endpoint; Groq/OpenRouter stay Bearer. Tests: 239/239 unit
+(+3: provider key shapes incl. synthetic 53-char AQ., paste
+normalization, auth headers), typecheck/lint/build pass.

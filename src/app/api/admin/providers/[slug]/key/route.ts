@@ -17,7 +17,7 @@ import {
   saveProviderApiKey,
   setProviderEnabled,
 } from "@/lib/db/repositories/provider-credentials";
-import { isValidApiKeyShape } from "@/lib/security/credential-crypto";
+import { isValidApiKeyShape, normalizeApiKeyInput } from "@/lib/security/credential-crypto";
 
 /**
  * Provider API-key management (admin panel, 2026-12-24).
@@ -28,10 +28,16 @@ import { isValidApiKeyShape } from "@/lib/security/credential-crypto";
  */
 
 const saveKeySchema = z.object({
-  apiKey: z.string().refine(isValidApiKeyShape, "API key format is invalid."),
-  consent: z.literal(true, {
-    message: "Consent is required: selected context is sent to this provider.",
-  }),
+  apiKey: z
+    .string()
+    .transform(normalizeApiKeyInput)
+    .refine(
+      isValidApiKeyShape,
+      "API key format looks invalid — paste the full key, without spaces.",
+    ),
+  // Consent may already be on record (provider_consents); the handler
+  // accepts either a fresh `true` here or existing recorded consent.
+  consent: z.boolean().optional(),
 });
 
 export async function PUT(request: Request, { params }: { params: Promise<{ slug: string }> }) {
@@ -46,8 +52,19 @@ export async function PUT(request: Request, { params }: { params: Promise<{ slug
 
     const input = saveKeySchema.parse(await readJsonBody(request, 4096));
     const db = getDb();
+    if (input.consent !== true) {
+      const items = await listProviderKeyStatuses(db, user.id);
+      const current = items.find((item) => item.slug === config.slug);
+      if (!current?.consented) {
+        return errorResponse(
+          "VALIDATION_ERROR",
+          `Consent is required: tick the consent box so selected context can be sent to ${config.displayName}.`,
+          422,
+        );
+      }
+    }
     const { keyMasked } = await saveProviderApiKey(db, user.id, config.slug, input.apiKey);
-    await grantProviderConsent(db, user.id, config.slug);
+    if (input.consent === true) await grantProviderConsent(db, user.id, config.slug);
     await setProviderEnabled(db, user.id, config.slug, true);
 
     const items = await listProviderKeyStatuses(db, user.id);
@@ -58,9 +75,17 @@ export async function PUT(request: Request, { params }: { params: Promise<{ slug
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return errorResponse("VALIDATION_ERROR", "Invalid API key submission.", 422, {
-        issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-      });
+      const issue = error.issues[0];
+      return errorResponse(
+        "VALIDATION_ERROR",
+        issue?.path[0] === "apiKey"
+          ? "API key format looks invalid — paste the full key, without spaces."
+          : "Invalid API key submission.",
+        422,
+        {
+          issues: error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+        },
+      );
     }
     if (error instanceof Error && error.message.includes("MASTER_KEY")) {
       return errorResponse("PROVIDER_CONFIG_INVALID", error.message, 422);

@@ -74,7 +74,7 @@ export function ProviderKeysPanel() {
         response = await fetch(`/api/admin/providers/${item.slug}/key`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ apiKey: state.apiKey.trim(), consent: state.consent }),
+          body: JSON.stringify({ apiKey: state.apiKey.trim(), consent: state.consent || item.consented }),
         });
       } else if (action === "delete") {
         if (!window.confirm(`Delete the saved ${item.displayName} API key?`)) {
@@ -86,7 +86,7 @@ export function ProviderKeysPanel() {
         response = await fetch(`/api/admin/providers/${item.slug}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isEnabled: !item.isEnabled, consent: state.consent }),
+          body: JSON.stringify({ isEnabled: !item.isEnabled, consent: state.consent || item.consented }),
         });
       } else {
         response = await fetch(`/api/admin/providers/${item.slug}/test`, { method: "POST" });
