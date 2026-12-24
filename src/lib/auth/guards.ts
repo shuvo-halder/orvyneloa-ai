@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { auth, type SessionUser } from "@/lib/auth/auth";
 
@@ -48,6 +48,32 @@ export async function requireSessionUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) {
     redirect("/login");
+  }
+  return user;
+}
+
+/**
+ * Admin check for the provider-key panel (2026-12-24). When
+ * ADMIN_EMAIL is configured, only that account is admin. When it is
+ * unset, any authenticated user counts: public sign-up is disabled
+ * and the single provisioned account is the owner by construction.
+ * Production sets ADMIN_EMAIL explicitly (deploy step).
+ */
+export function isAdminUser(
+  user: { email?: string | null } | null | undefined,
+  adminEmail: string | undefined | null,
+): boolean {
+  if (!user) return false;
+  const expected = adminEmail?.trim().toLowerCase();
+  if (!expected) return true;
+  return (user.email ?? "").trim().toLowerCase() === expected;
+}
+
+/** Admin-only page guard: anonymous → /login, non-admin → 404. */
+export async function requireAdminUser(): Promise<SessionUser> {
+  const user = await requireSessionUser();
+  if (!isAdminUser(user, process.env.ADMIN_EMAIL)) {
+    notFound();
   }
   return user;
 }

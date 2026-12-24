@@ -80,3 +80,12 @@ TRUSTED_ORIGINS + session TTL capped at 30 days, .dockerignore
 secrets hardening, SSRF port pinning + cross-host redirect refusal,
 consent gate cannot be loosened by DB row, regex-strict isZeroPrice,
 health success-cache (2s), backup/restore passwords out of argv.
+
+### Added (2026-12-24)
+
+- Multi-provider admin API-key panel (`/admin/providers`): Google
+  Gemini, Groq, and OpenRouter with fixed endpoints, AES-256-GCM
+  encrypted write-only keys (masked last-4), consent-gated enabling,
+  Test connection, audit log, migration `0009` (legacy
+  `openai-compatible` slug renamed to `gemini`; verified-free models
+  seeded). Cerebras dropped (card trial only, fails free-only).

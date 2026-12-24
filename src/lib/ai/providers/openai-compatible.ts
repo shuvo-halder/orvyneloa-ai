@@ -25,6 +25,9 @@ import {
  */
 
 export interface OpenAICompatibleConfig {
+  /** Provider slug for attribution (default legacy "openai-compatible"). */
+  slug?: string;
+  displayName?: string;
   baseURL: string;
   apiKey: string;
   allowedHosts: readonly string[];
@@ -387,7 +390,7 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
   }
 
   const provider = createOpenAICompatible({
-    name: "orvyneloa-openai-compatible",
+    name: `orvyneloa-${config.slug ?? "openai-compatible"}`,
     baseURL: config.baseURL,
     apiKey: config.apiKey,
     includeUsage: true,
@@ -406,8 +409,8 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
   });
 
   return {
-    slug: "openai-compatible",
-    displayName: "OpenAI-compatible (external)",
+    slug: config.slug ?? "openai-compatible",
+    displayName: config.displayName ?? "OpenAI-compatible (external)",
     async *streamChat(
       request: ProviderChatRequest,
       signal: AbortSignal,
@@ -481,4 +484,50 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
       }
     },
   };
+}
+
+/**
+ * Smallest authenticated request for the admin panel Test button:
+ * GET {baseURL}{testPath} with the key, through the same secure
+ * fetch (allowlist/https/port/DNS/no cross-host redirect). Returns a
+ * safe outcome only — never the key or upstream body.
+ */
+export async function testProviderConnection(config: {
+  baseURL: string;
+  apiKey: string;
+  allowedHosts: readonly string[];
+  testPath: string;
+  fetchImpl?: typeof fetch;
+  resolvePublicHost?: (hostname: string) => Promise<boolean>;
+  timeoutMs?: number;
+}): Promise<{ ok: boolean; status: number | null; message: string }> {
+  const issues = validateOpenAICompatibleConfig(config);
+  if (issues.length > 0) {
+    return { ok: false, status: null, message: "Provider configuration is invalid." };
+  }
+  const secureFetch = createSecureProviderFetch({
+    allowedHosts: config.allowedHosts,
+    fetchImpl: config.fetchImpl,
+    resolvePublic:
+      config.resolvePublicHost ?? (config.fetchImpl ? undefined : resolvePublicHostname),
+  });
+  const base = config.baseURL.endsWith("/") ? config.baseURL : `${config.baseURL}/`;
+  try {
+    const response = await secureFetch(new URL(config.testPath, base).toString(), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${config.apiKey}` },
+      signal: AbortSignal.timeout(config.timeoutMs ?? 10_000),
+    });
+    await response.body?.cancel().catch(() => undefined);
+    if (response.ok) return { ok: true, status: response.status, message: "Connection OK." };
+    if (response.status === 401 || response.status === 403) {
+      return { ok: false, status: response.status, message: "The provider rejected this API key." };
+    }
+    if (response.status === 429) {
+      return { ok: false, status: 429, message: "Rate limited by the provider; key may still be valid." };
+    }
+    return { ok: false, status: response.status, message: "The provider returned an error." };
+  } catch {
+    return { ok: false, status: null, message: "Could not reach the provider." };
+  }
 }

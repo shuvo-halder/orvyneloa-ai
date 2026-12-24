@@ -201,7 +201,7 @@ Purpose: provider catalog and policy state. Credentials are not stored here.
 | `created_at` | `timestamptz` | `not null default now()` |
 | `updated_at` | `timestamptz` | `not null default now()` |
 
-The actual base URL and API key are read from server environment configuration. `ai_providers` must never contain secrets.
+Base URLs are fixed code constants per provider slug (registry `EXTERNAL_PROVIDERS`). API keys live encrypted in `provider_credentials` (migration `0009`, AES-256-GCM, master key in server env); `ai_providers` itself never contains secrets. `admin_audit_logs` records admin actions without key material.
 
 ### 5.4 `ai_models`
 

@@ -70,7 +70,7 @@
 | Spoofing | Stolen session, credential stuffing, forged origin | Secure cookies, session expiry, login rate limit, origin validation, HTTPS |
 | Tampering | Modify another user’s data, tamper model selection, duplicate chat | Ownership checks, server-derived user ID, Zod validation, idempotency, transactions |
 | Repudiation | No evidence of provider/model used | Immutable-ish usage logs, snapshots, request IDs, timestamps |
-| Information disclosure | Keys in client bundle, logs, backups, SSRF, provider leakage | Server-only env, redaction, safe errors, private networks, fixed endpoints |
+| Information disclosure | Keys in client bundle, logs, backups, SSRF, provider leakage | Encrypted-at-rest keys + env master key, redaction, safe errors, private networks, fixed endpoints |
 | Denial of service | Login flood, chat flood, huge body, stuck streams | Nginx limits, DB-backed rate limits, body size caps, timeouts, cancellation |
 | Elevation of privilege | Bypass auth via middleware assumptions, raw SQL, unsafe admin route | Server-side guards, parameterized queries, no public registration |
 | XSS/script injection | Model outputs HTML, malicious links/code | No raw HTML, sanitization, CSP, safe link attributes |
@@ -171,7 +171,7 @@
 
 MVP:
 
-- Credentials in server-side environment variables only.
+- Provider API keys: AES-256-GCM encrypted in `provider_credentials` (admin panel, 2026-12-24), master key (`PROVIDER_CREDENTIALS_MASTER_KEY`) in server env only, slug-bound AAD, write-only API/UI (masked last-4), audit log without key material. Losing the master key = stored keys unrecoverable; back it up separately from DB dumps. Legacy env slot remains a Gemini fallback.
 - Never prefixed with `NEXT_PUBLIC_`.
 - Never returned by an API.
 - Never rendered in settings UI.

@@ -5,10 +5,10 @@
 Orvyneloa is a self-hosted, single-user, multi-model AI chat application. It provides a clean ChatGPT-style workspace backed by your own PostgreSQL database while using authorized external cloud AI APIs for inference.
 
 - Repository: [github.com/shuvo-halder/orvyneloa-ai](https://github.com/shuvo-halder/orvyneloa-ai)
-- Homepage: [ai.omeluvo.online](https://ai.omeluvo.online) (live 2026-12-23, mock provider only)
+- Homepage: [ai.omeluvo.online](https://ai.omeluvo.online) (live 2026-12-23; admin API-key panel 2026-12-24)
 - Version: `0.1.0-alpha`
 
-> **Current status (2026-12-23):** Phases 01–06 + issue-fix Batches 1–3 (PR #83/#84/#85) + production batch. Live-DB gate passed (PostgreSQL 16, integration 12/12, authenticated E2E 8/8, 227 unit tests). **Deployed mock-only at https://ai.omeluvo.online** (Caddy + Let's Encrypt on the Omeluvo VPS, coexists with Omeluvo Zone). No external provider verified/enabled yet. See `docs/PROGRESS.md`.
+> **Current status (2026-12-23):** Phases 01–06 + issue-fix Batches 1–3 (PR #83/#84/#85) + production batch. Live-DB gate passed (PostgreSQL 16, integration 12/12, authenticated E2E 8/8, 227 unit tests). **Deployed mock-only at https://ai.omeluvo.online** (Caddy + Let's Encrypt on the Omeluvo VPS, coexists with Omeluvo Zone). Gemini/Groq/OpenRouter seeded verified-free; owner adds keys in the admin panel (/admin/providers, encrypted at rest, write-only). See `docs/PROGRESS.md`.
 
 Orvyneloa does **not** run local language models. When an external provider is enabled, the selected conversation context is transmitted to that provider. Orvyneloa is not an offline or fully private system.
 
@@ -95,7 +95,7 @@ docker compose config
 1. Copy `.env.example` to `.env`.
 2. Replace every placeholder with a locally generated secret or correct value.
 3. Never commit `.env`.
-4. Provider credentials stay server-side only (never `NEXT_PUBLIC_`).
+4. Provider credentials stay server-side only (never `NEXT_PUBLIC_`): add them in /admin/providers; set `PROVIDER_CREDENTIALS_MASTER_KEY` (openssl rand -base64 32) in server env first.
 5. Generate a strong `BETTER_AUTH_SECRET`; do not reuse example values.
 6. Keep `FREE_ONLY_DEFAULT=true` and external providers disabled until verified.
 
@@ -108,7 +108,7 @@ Server environment is validated with Zod (`src/lib/validation/env.ts`); producti
 | `master` | Phases 00–06 code + issue-fix Batches 1–3 (PR #83/#84/#85) |
 | `fix-*` / `feat/phase-*` | Merged fix/phase branches — kept as history |
 
-Production batch done and deployed (2026-12-23); authenticated E2E executed live 8/8. Remaining: provider enablement, off-VPS backups, formal release tag.
+Production batch done and deployed (2026-12-23); authenticated E2E executed live 8/8. Remaining: owner key entry (Gemini/Groq/OpenRouter), off-VPS backups, formal release tag.
 
 ## Free-Only Policy
 

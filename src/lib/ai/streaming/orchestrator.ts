@@ -19,11 +19,17 @@ import type {
 import { evaluateEligibility } from "@/lib/ai/router/eligibility";
 import {
   MODELS,
+  getExternalProviderConfig,
   getModelById,
   getModelByKey,
   getProviderBySlug,
   modelDefinitionFromDbRow,
+  normalizeProviderSlug,
 } from "@/lib/ai/router/registry";
+import {
+  credentialedProviderSlugs,
+  resolveProviderApiKey,
+} from "@/lib/db/repositories/provider-credentials";
 import { consumeProviderStream, type StreamOutcome } from "./runner";
 import { decideAutomaticRetry } from "./retry-policy";
 import { ResourceNotFoundError } from "@/lib/auth/guards";
@@ -372,9 +378,18 @@ async function resolveTarget(
       Number(b.definition.providerSlug === "mock"),
   );
 
+  const credentialed = await credentialedProviderSlugs(db);
   for (const candidate of candidates) {
     const provider = providerFor(candidate.definition.providerSlug);
     if (!provider) continue;
+    // Admin panel: an external model without a saved key cannot run;
+    // auto mode must not select it over the mock fallback.
+    if (
+      candidate.definition.providerSlug !== "mock" &&
+      !credentialed.has(normalizeProviderSlug(candidate.definition.providerSlug))
+    ) {
+      continue;
+    }
     const consented = await hasConsent(db, userId, candidate.definition.providerSlug);
     const target = toTarget(candidate.definition, candidate.dbRow, consented, provider);
     if (!target) continue;
@@ -419,8 +434,15 @@ async function findFallbackTarget(
   const serverEnv = parseServerEnv(process.env);
   const pricingMaxAgeDays = serverEnv.PRICING_MAX_AGE_DAYS;
 
+  const credentialed = await credentialedProviderSlugs(db);
   for (const candidate of candidates) {
     if (candidate.definition.providerSlug === excludeProviderSlug) continue;
+    if (
+      candidate.definition.providerSlug !== "mock" &&
+      !credentialed.has(normalizeProviderSlug(candidate.definition.providerSlug))
+    ) {
+      continue;
+    }
     const provider = effectiveProvider(candidate.definition.providerSlug, dbProviders);
     if (!provider) continue;
     const consented = await hasConsent(db, userId, candidate.definition.providerSlug);
@@ -437,39 +459,41 @@ async function findFallbackTarget(
   return null;
 }
 
-function createAdapterFor(target: ResolvedTarget): ProviderAdapter {
+async function createAdapterFor(db: Db, target: ResolvedTarget): Promise<ProviderAdapter> {
   if (target.provider.slug === "mock") {
     return mockProvider;
   }
-  if (target.provider.slug === "openai-compatible") {
-    const env = parseServerEnv(process.env);
-    if (!env.OPENAI_COMPATIBLE_ENABLED) {
-      throw new OrchestratorError(
-        "PROVIDER_DISABLED",
-        "The external provider is not enabled.",
-        422,
-      );
-    }
-    try {
-      return createOpenAICompatibleAdapter({
-        baseURL: env.OPENAI_COMPATIBLE_BASE_URL ?? "",
-        apiKey: env.OPENAI_COMPATIBLE_API_KEY ?? "",
-        allowedHosts: env.OPENAI_COMPATIBLE_ALLOWED_HOSTS.split(",").map((h) => h.trim()),
-        // Issue #22: honor PROVIDER_REQUEST_TIMEOUT_MS (was parsed but unused).
-        requestTimeoutMs: env.PROVIDER_REQUEST_TIMEOUT_MS,
-      });
-    } catch {
-      // Issue #51: invalid provider config (e.g. host not on the
-      // allowlist) is a typed orchestrator error, not a plain Error
-      // that escapes finalize/usage cleanup. Details stay server-side.
-      throw new OrchestratorError(
-        "PROVIDER_CONFIG_INVALID",
-        "The external provider configuration is invalid.",
-        422,
-      );
-    }
+  const config = getExternalProviderConfig(target.provider.slug);
+  if (!config) {
+    throw new OrchestratorError("PROVIDER_DISABLED", "Unknown provider.", 422);
   }
-  throw new OrchestratorError("PROVIDER_DISABLED", "Unknown provider.", 422);
+  const env = parseServerEnv(process.env);
+  // Key resolution: encrypted DB key from the admin panel first,
+  // legacy OPENAI_COMPATIBLE_* env slot as Gemini fallback.
+  const apiKey = await resolveProviderApiKey(db, config.slug);
+  if (!apiKey) {
+    throw new OrchestratorError(
+      "PROVIDER_DISABLED",
+      `No API key saved for ${config.displayName}. Add one in the admin panel (/admin/providers).`,
+      422,
+    );
+  }
+  try {
+    return createOpenAICompatibleAdapter({
+      slug: config.slug,
+      displayName: config.displayName,
+      baseURL: config.baseURL,
+      apiKey,
+      allowedHosts: config.allowedHosts,
+      requestTimeoutMs: env.PROVIDER_REQUEST_TIMEOUT_MS,
+    });
+  } catch {
+    throw new OrchestratorError(
+      "PROVIDER_CONFIG_INVALID",
+      "The external provider configuration is invalid.",
+      422,
+    );
+  }
 }
 
 /**
@@ -505,6 +529,16 @@ export async function preflightChatTarget(
       message: `The selected model is not eligible: ${eligibility.reasons.join(", ")}.`,
       status: 422,
     };
+  }
+  if (target.provider.slug !== "mock") {
+    const credentialed = await credentialedProviderSlugs(db);
+    if (!credentialed.has(normalizeProviderSlug(target.provider.slug))) {
+      return {
+        code: "PROVIDER_DISABLED",
+        message: `No API key saved for ${target.provider.displayName}. Add one in the admin panel (/admin/providers).`,
+        status: 422,
+      };
+    }
   }
   return null;
 }
@@ -843,7 +877,7 @@ export async function executeChatTurn(
       let yieldedLength = 0;
 
       const result = await consumeProviderStream({
-        adapter: createAdapterFor(attemptTarget),
+        adapter: await createAdapterFor(db, attemptTarget),
         request: {
           modelKey: attemptTarget.definition.modelKey,
           messages: built.messages,

@@ -1,7 +1,7 @@
 # Orvyneloa — Provider Verification and Configuration
 
-- Status: Gemini free-tier enablement prepared (key pending owner entry)
-- Last updated: 2026-12-23
+- Status: Multi-provider admin panel live; keys entered by owner in /admin/providers
+- Last updated: 2026-12-24
 - Related: `ARCHITECTURE.md`, `SECURITY.md`, `PRD.md`, `DATABASE.md`
 
 ## 1. Policy Summary
@@ -20,9 +20,11 @@
 | Provider                   | Adapter                     | Status                                                     | Verification date                         | Notes                                                  |
 | -------------------------- | --------------------------- | ---------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------ |
 | Mock                       | Internal deterministic mock | Enabled (local fallback)                                   | 2026-12-10                               | No network. Deterministic output for tests.            |
-| Google Gemini (free tier)  | `openai_compatible`         | Seeded + consented; env disabled until owner enters API key | 2026-12-23                               | Base URL + allowlist set on the VPS; `OPENAI_COMPATIBLE_ENABLED=false` until the key is entered via the one-time secure form. Model: `gemini-3.5-flash-lite`, verified_free 0/0. |
+| Google Gemini (free tier)  | `openai_compatible`         | Seeded + consented; key via admin panel | 2026-12-23 | Slug `gemini` (renamed from legacy `openai-compatible` in migration 0009). Model: `gemini-3.5-flash-lite`, verified_free 0/0. |
+| Groq (free plan)           | `openai_compatible`         | Seeded disabled; key via admin panel | 2026-12-24 | Models `openai/gpt-oss-120b`, `openai/gpt-oss-20b` (131,072 ctx). Free-plan quota; paid list price nonzero — no-card account required. |
+| OpenRouter (:free)         | `openai_compatible`         | Seeded disabled; key via admin panel | 2026-12-24 | Model `google/gemma-4-31b-it:free` (262,144 ctx, 0/0 in models API). 20 RPM / 50 RPD without purchased credits. |
 
-**Important:** No external request has been made yet. The provider becomes live only after the owner enters an AI Studio API key (server env only, never in the repo) and a first test request succeeds. Free-only stays on; application-side filtering cannot guarantee zero provider charges, but a no-card free-tier account cannot be billed.
+**Important:** A provider becomes live only after the owner saves its API key in the admin panel and a Test connection succeeds. Free-only stays on; application-side filtering cannot guarantee zero provider charges, but a no-card free-tier account cannot be billed.
 
 ## 3. Provider Eligibility Requirements
 
@@ -62,7 +64,7 @@ The 30-day window is an initial policy recorded in `DECISIONS.md`. It may be cha
 
 ## 5. Configuration Model
 
-Credentials and endpoints are server-side environment variables for the MVP.
+Endpoints are fixed code constants per provider. Credentials are entered in the admin panel (`/admin/providers`, owner decision 2026-12-24), AES-256-GCM encrypted in `provider_credentials` with the master key in server env (`PROVIDER_CREDENTIALS_MASTER_KEY`); keys are write-only (masked last-4). Losing/rotating the master key makes stored keys unrecoverable — re-enter them; back the master key up separately from database dumps. The legacy `OPENAI_COMPATIBLE_*` env slot remains a Gemini fallback when no DB key exists.
 
 ### Mock Provider
 
@@ -90,7 +92,7 @@ Rules:
 - Base URL is fixed server-side, not user-editable.
 - HTTPS only.
 - Host must be allowlisted.
-- Credentials never stored in the database or returned by APIs.
+- Credentials stored only as AES-256-GCM ciphertext; never returned by APIs/UI (masked last-4 only), never logged or audited.
 - Provider/model metadata may be seeded into catalog tables without credentials.
 - Enabling the provider requires explicit owner action after verification.
 - Consent is required before context is transmitted.
@@ -269,9 +271,52 @@ Consent recorded: yes — owner explicitly chose Gemini enablement 2026-12-23
 
 ## 15. Open Questions
 
-- Whether to add a second external provider later (single OpenAI-compatible slot today).
+- Cerebras dropped 2026-12-24: no permanent free tier (card trial only), fails free-only policy.
 - Whether provider streaming usage is reported reliably.
 - Whether providers expose quota evidence suitable for display.
 - Whether exact tokenizers are available without violating the lightweight deployment constraint.
 
 No answer is assumed. The safe default is disabled.
+
+
+### Groq — free plan (2026-12-24)
+
+```text
+Provider: GroqCloud
+Model keys: openai/gpt-oss-120b, openai/gpt-oss-20b
+Adapter: openai_compatible (slug groq)
+Official documentation URL: https://console.groq.com/docs/models
+Pricing source URL: https://console.groq.com/docs/rate-limits
+Eligibility requirements: Groq account; free plan needs no payment card
+Relevant request price (input/output): 0 / 0 within free-plan quota
+  (paid list price is nonzero — verified_free applies ONLY to a
+  no-card free-plan account; exceeding quota rejects requests)
+Rate limits: gpt-oss-120b free plan 10 RPM / 100 RPD / 8K TPM / 200K TPD
+  at verification (official rate-limits page, read 2026-12-24)
+Context window: 131,072 tokens; max output 65,536
+Verification date (UTC): 2026-12-24; re-verify by 2027-01-23
+Base URL: https://api.groq.com/openai/v1 (host api.groq.com)
+Enabled: seeded disabled; owner adds key + consent in admin panel
+Consent recorded: pending owner action in panel
+```
+
+### OpenRouter — :free model (2026-12-24)
+
+```text
+Provider: OpenRouter
+Model key: google/gemma-4-31b-it:free
+Adapter: openai_compatible (slug openrouter)
+Pricing source URL: https://openrouter.ai/api/v1/models
+  (official models API read 2026-12-24: pricing prompt 0, completion 0,
+  context_length 262144, max_completion_tokens 32768)
+Eligibility requirements: OpenRouter account; :free variants need no card
+Relevant request price (input/output): 0 / 0 for the :free variant
+Rate limits: 20 RPM / 50 RPD without purchased credits
+  (1,000 RPD after $10 lifetime credits — not required, not advised)
+Verification date (UTC): 2026-12-24; re-verify by 2027-01-23.
+  :free catalog rotates; if the model disappears, re-seed another :free.
+Base URL: https://openrouter.ai/api/v1 (host openrouter.ai)
+Enabled: seeded disabled; owner adds key + consent in admin panel
+Consent recorded: pending owner action in panel
+Notes: context is routed to the model's upstream provider.
+```

@@ -481,3 +481,24 @@ Internal API routes are versionless for the MVP. Breaking changes require:
 - A migration/backward-compatibility plan where persisted clients may exist.
 
 No public API compatibility promise is made for the MVP.
+
+
+## Admin provider keys (2026-12-24)
+
+Admin-only (`ADMIN_EMAIL` account; non-admin 404, anonymous 401).
+Mutations require trusted origin and are rate-limited
+(key mutations 10/10min, test 5/min). Keys are write-only: responses
+carry masked last-4 only.
+
+- `GET /api/admin/providers` — per-provider status (enabled, consented,
+  hasKey, keyMasked, keyAddedAt, keySource).
+- `PUT /api/admin/providers/{slug}/key` — body `{apiKey, consent:true}`;
+  encrypts + stores key, records consent, enables provider.
+- `DELETE /api/admin/providers/{slug}/key` — deletes stored key.
+- `PATCH /api/admin/providers/{slug}` — `{isEnabled, consent?}`;
+  enabling requires a saved key and consent.
+- `POST /api/admin/providers/{slug}/test` — smallest authenticated
+  request to the provider; `{ok, status, message}` only.
+
+Slugs: `gemini`, `groq`, `openrouter` (legacy `openai-compatible`
+maps to `gemini`).

@@ -39,7 +39,7 @@ function model(overrides: Partial<ModelDefinition>): ModelDefinition {
 
 describe("evaluateEligibility (MN-P04-005)", () => {
   it("accepts shipped mock models in free-only mode", () => {
-    for (const m of MODELS) {
+    for (const m of MODELS.filter((model) => model.providerSlug === "mock")) {
       expect(
         evaluateEligibility(m, mockProvider, { freeOnly: true, consented: false, now: NOW })
           .eligible,
@@ -104,7 +104,7 @@ describe("evaluateEligibility (MN-P04-005)", () => {
 
     // The shipped mock models stay eligible far in the future too.
     const farFuture = new Date("2099-01-01T00:00:00.000Z");
-    for (const m of MODELS) {
+    for (const m of MODELS.filter((model) => model.providerSlug === "mock")) {
       expect(
         evaluateEligibility(m, mockProvider, { freeOnly: true, consented: false, now: farFuture })
           .eligible,

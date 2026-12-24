@@ -7,6 +7,8 @@ import { errorResponse, handleApiError, jsonResponse, requireApiUser } from "@/l
 import { getDb } from "@/lib/db/client";
 import { aiModels, aiProviders, providerConsents } from "@/lib/db/schema";
 import { getEffectiveSettings } from "@/lib/db/repositories/settings";
+import { credentialedProviderSlugs } from "@/lib/db/repositories/provider-credentials";
+import { normalizeProviderSlug } from "@/lib/ai/router/registry";
 
 /**
  * GET /api/models — effective catalog (issue #7): DB rows win when
@@ -85,15 +87,27 @@ export async function GET() {
       // DB unavailable/unseeded: registry catalog below (honest fallback).
     }
 
+    const credentialed = await credentialedProviderSlugs(db).catch(() => new Set<string>());
     const items = definitions.map((model) => {
       const provider =
         providerOverrides.get(model.providerSlug) ?? getProviderBySlug(model.providerSlug);
       const consented = provider?.requiresConsent
         ? (consentBySlug.get(model.providerSlug) ?? false)
         : true;
-      const eligibility = provider
+      const baseEligibility = provider
         ? evaluateEligibility(model, provider, { freeOnly, consented })
         : { eligible: false, reasons: ["provider_disabled" as const] };
+      // Display = enforcement: external model without a saved key
+      // (admin panel) is not eligible even if enabled + consented.
+      const hasCredential =
+        model.providerSlug === "mock" ||
+        credentialed.has(normalizeProviderSlug(model.providerSlug));
+      const eligibility = hasCredential
+        ? baseEligibility
+        : {
+            eligible: false,
+            reasons: [...new Set([...baseEligibility.reasons, "provider_disabled" as const])],
+          };
       return {
         id: model.id,
         providerSlug: model.providerSlug,
