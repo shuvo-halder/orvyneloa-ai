@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
+  normalizeProviderSdkError,
   providerAuthHeaders,
   testProviderConnection,
 } from "@/lib/ai/providers/openai-compatible";
@@ -77,17 +78,27 @@ describe("credential crypto (admin panel)", () => {
     expect(isValidApiKeyShape(normalizeApiKeyInput("has space in the middle of key"))).toBe(false);
   });
 
-  it("sends Gemini keys via x-goog-api-key, others via Bearer", () => {
+  it("sends every provider key as Bearer, incl. Gemini AQ. keys", () => {
+    // Regression (2026-12-24): placeholder Bearer + x-goog-api-key
+    // made Google's OpenAI-compat endpoint return 400 "Please pass
+    // a valid API key" live. Bearer <key> is the documented auth.
     const aqKey = `AQ.${"Ab8RN9xQ".repeat(6)}a_`;
     expect(
       providerAuthHeaders("https://generativelanguage.googleapis.com/v1beta/openai/", aqKey),
-    ).toEqual({ Authorization: "Bearer not-used", "x-goog-api-key": aqKey });
+    ).toEqual({ Authorization: `Bearer ${aqKey}` });
     expect(providerAuthHeaders("https://api.groq.com/openai/v1", "gsk_fake")).toEqual({
       Authorization: "Bearer gsk_fake",
     });
     expect(providerAuthHeaders("https://openrouter.ai/api/v1", "sk-or-fake")).toEqual({
       Authorization: "Bearer sk-or-fake",
     });
+  });
+
+  it("maps Gemini 400 bad-key errors to authentication_failed", () => {
+    for (const message of ["Please pass a valid API key", "Invalid Auth key."]) {
+      const err = Object.assign(new Error(message), { statusCode: 400 });
+      expect(normalizeProviderSdkError(err).code).toBe("authentication_failed");
+    }
   });
 });
 
@@ -142,5 +153,25 @@ describe("external provider catalog", () => {
     });
     expect(bad.ok).toBe(false);
     expect(bad.message).toContain("rejected");
+    expect(bad.message).toContain("HTTP 401");
+
+    // Google-style 400 with sanitized error code in the message.
+    const google400Fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { code: 400, message: "Invalid Auth key.", status: "INVALID_ARGUMENT" },
+        }),
+        { status: 400, headers: { "content-type": "application/json" } },
+      )) as typeof fetch;
+    const googleBad = await testProviderConnection({
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      apiKey: FAKE_KEY,
+      allowedHosts: ["generativelanguage.googleapis.com"],
+      testPath: "models",
+      fetchImpl: google400Fetch,
+    });
+    expect(googleBad.ok).toBe(false);
+    expect(googleBad.message).toContain("HTTP 400, INVALID_ARGUMENT");
+    expect(JSON.stringify(googleBad)).not.toContain(FAKE_KEY);
   });
 });

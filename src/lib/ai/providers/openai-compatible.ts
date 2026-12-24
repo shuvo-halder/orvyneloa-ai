@@ -85,25 +85,18 @@ export function validateOpenAICompatibleConfig(config: {
 }
 
 /**
- * Auth headers per provider. Gemini's newer `AQ.` auth keys are
- * rejected when sent only as `Authorization: Bearer` (401
- * ACCESS_TOKEN_TYPE_UNSUPPORTED / multiple-credentials 400 on the
- * OpenAI-compatible endpoint); Google accepts them via
- * `x-goog-api-key`, with a placeholder Bearer satisfying the
- * OpenAI-compatible layer's Authorization requirement. Classic
- * `AIza…` keys also work via `x-goog-api-key`. Other providers use
- * the standard Bearer header.
+ * Auth headers: standard `Authorization: Bearer <key>` for every
+ * provider, including Gemini. Google's OpenAI-compatibility layer
+ * (https://generativelanguage.googleapis.com/v1beta/openai/) takes
+ * the Gemini API key as the Bearer token — verified 2026-12-24 with
+ * synthetic keys: Bearer <AQ. fake> -> 400 "Invalid Auth key."
+ * (auth parsed, key rejected), while a placeholder Bearer plus
+ * `x-goog-api-key` -> 400 "Please pass a valid API key" (the
+ * placeholder is treated as the credential). `x-goog-api-key` is
+ * for the native v1beta API, not this endpoint. PR #91 shipped the
+ * placeholder variant and live Test/chat failed with that 400.
  */
-export function providerAuthHeaders(baseURL: string, apiKey: string): Record<string, string> {
-  let hostname = "";
-  try {
-    hostname = new URL(baseURL).hostname.toLowerCase();
-  } catch {
-    hostname = "";
-  }
-  if (hostname === "generativelanguage.googleapis.com") {
-    return { Authorization: "Bearer not-used", "x-goog-api-key": apiKey };
-  }
+export function providerAuthHeaders(_baseURL: string, apiKey: string): Record<string, string> {
   return { Authorization: `Bearer ${apiKey}` };
 }
 
@@ -149,7 +142,12 @@ export function normalizeProviderSdkError(error: unknown): NormalizedProviderErr
     status === 403 ||
     text.includes("unauthorized") ||
     text.includes("invalid api key") ||
-    text.includes("incorrect api key")
+    text.includes("incorrect api key") ||
+    // Gemini OpenAI-compat reports bad keys as 400, not 401:
+    // "Please pass a valid API key" / "Invalid Auth key."
+    text.includes("valid api key") ||
+    text.includes("invalid auth key") ||
+    text.includes("api_key_invalid")
   ) {
     return providerError(
       "authentication_failed",
@@ -416,9 +414,7 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
   const provider = createOpenAICompatible({
     name: `orvyneloa-${config.slug ?? "openai-compatible"}`,
     baseURL: config.baseURL,
-    // Gemini AQ. keys travel in x-goog-api-key; the SDK's Bearer
-    // value is then a placeholder (see providerAuthHeaders).
-    apiKey: authHeaders.Authorization.replace(/^Bearer /, ""),
+    apiKey: config.apiKey,
     headers: authHeaders,
     includeUsage: true,
     // Issue #32: all provider traffic goes through the validating
@@ -453,6 +449,11 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
           messages: request.messages.map((m) => ({ role: m.role, content: m.content })),
           abortSignal: signal,
           maxRetries: 0,
+          // The SDK's default onError console-logs the full error
+          // object (requestBodyValues incl. prompts, responseBody).
+          // Errors surface via fullStream and are normalized above;
+          // never log them raw (AGENTS.md: no prompts/secrets in logs).
+          onError: () => undefined,
           // Issue #22: total request timeout from env (AI SDK `timeout`).
           ...(config.requestTimeoutMs !== undefined ? { timeout: config.requestTimeoutMs } : {}),
           ...(request.maxOutputTokens !== undefined
@@ -513,6 +514,36 @@ export function createOpenAICompatibleAdapter(config: OpenAICompatibleConfig): P
   };
 }
 
+
+/**
+ * Extract a sanitized provider error code from an error response
+ * body for diagnosable UI messages (e.g. Google
+ * `{error:{code:400,status:"INVALID_ARGUMENT"}}`, OpenAI-style
+ * `{error:{code:"invalid_api_key"}}`). Only enum-like tokens pass;
+ * the upstream message/body is never forwarded (may echo input).
+ */
+export async function sanitizedProviderErrorCode(
+  response: Response,
+): Promise<string | undefined> {
+  try {
+    const text = (await response.text()).slice(0, 8192);
+    const parsed: unknown = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return undefined;
+    const error = (parsed as Record<string, unknown>)["error"];
+    if (typeof error !== "object" || error === null) return undefined;
+    const record = error as Record<string, unknown>;
+    for (const field of ["status", "code"] as const) {
+      const value = record[field];
+      if (typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.\-]{0,63}$/.test(value)) {
+        return value;
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Smallest authenticated request for the admin panel Test button:
  * GET {baseURL}{testPath} with the key, through the same secure
@@ -545,16 +576,39 @@ export async function testProviderConnection(config: {
       headers: providerAuthHeaders(config.baseURL, config.apiKey),
       signal: AbortSignal.timeout(config.timeoutMs ?? 10_000),
     });
-    await response.body?.cancel().catch(() => undefined);
-    if (response.ok) return { ok: true, status: response.status, message: "Connection OK." };
+    if (response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return { ok: true, status: response.status, message: "Connection OK." };
+    }
+    const code = await sanitizedProviderErrorCode(response);
+    const label = code ? `HTTP ${response.status}, ${code}` : `HTTP ${response.status}`;
     if (response.status === 401 || response.status === 403) {
-      return { ok: false, status: response.status, message: "The provider rejected this API key." };
+      return {
+        ok: false,
+        status: response.status,
+        message: `The provider rejected this API key (${label}).`,
+      };
     }
     if (response.status === 429) {
-      return { ok: false, status: 429, message: "Rate limited by the provider; key may still be valid." };
+      return {
+        ok: false,
+        status: 429,
+        message: `Rate limited by the provider (${label}); key may still be valid.`,
+      };
     }
-    return { ok: false, status: response.status, message: "The provider returned an error." };
-  } catch {
+    if (response.status === 400) {
+      return {
+        ok: false,
+        status: 400,
+        message: `The provider rejected the request (${label}) — for Gemini this usually means the API key is invalid.`,
+      };
+    }
+    return {
+      ok: false,
+      status: response.status,
+      message: `The provider returned an error (${label}).`,
+    };
+} catch {
     return { ok: false, status: null, message: "Could not reach the provider." };
   }
 }
