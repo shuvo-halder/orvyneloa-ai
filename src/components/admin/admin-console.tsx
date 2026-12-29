@@ -127,20 +127,14 @@ export function AdminConsole() {
     void patch({ contextTokenLimit, maxOutputTokens });
   }
 
-  function togglePolicy(field: "freeOnly" | "fallbackEnabled", next: boolean) {
-    if (field === "freeOnly" && !next) {
+  function toggleFallback(next: boolean) {
+    if (next) {
       const ok = window.confirm(
-        "Turn off free-only mode? Paid models can then be selected. This is recorded.",
+        "Allow fallback to another provider? Conversation context may be sent there. This is recorded. Only a verified free model can be used.",
       );
       if (!ok) return;
     }
-    if (field === "fallbackEnabled" && next) {
-      const ok = window.confirm(
-        "Allow fallback to another provider? Conversation context may be sent there. This is recorded.",
-      );
-      if (!ok) return;
-    }
-    void patch(routingSettingsPatch(field, next));
+    void patch(routingSettingsPatch("fallbackEnabled", next));
   }
 
   return (
@@ -174,26 +168,26 @@ export function AdminConsole() {
       ) : null}
 
       <section className="grid grid-cols-3 gap-3">
-        <Stat label="Free-only" value={settings ? (settings.freeOnly ? "On" : "Off") : "—"} />
+        <Stat label="Free-only" value={settings ? "On" : "—"} />
         <Stat label="Fallback" value={settings ? (settings.fallbackEnabled ? "On" : "Off") : "—"} />
         <Stat label="Models" value={String(models.length)} />
       </section>
 
       <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
         <h2 className="text-base font-medium">Routing</h2>
-        <PolicyRow
-          title="Free-only"
-          detail="When on, paid models stay closed."
-          on={settings?.freeOnly ?? true}
-          disabled={!settings || saving}
-          onToggle={(next) => togglePolicy("freeOnly", next)}
-        />
+        <p className="rounded-md border border-border px-3 py-3 text-sm">
+          <span className="font-medium">Free-only is locked on</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            Paid and unknown-price models stay closed. A key only runs the verified free models
+            for that provider.
+          </span>
+        </p>
         <PolicyRow
           title="Provider fallback"
-          detail="May send context to a second provider. Needs consent."
+          detail="May send context to another consented provider. Still only a free model."
           on={settings?.fallbackEnabled ?? false}
           disabled={!settings || saving}
-          onToggle={(next) => togglePolicy("fallbackEnabled", next)}
+          onToggle={toggleFallback}
         />
         <PolicyRow
           title="Summarization"
