@@ -6,7 +6,7 @@ export default async function HomePage() {
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col items-start justify-center gap-3 px-4 py-8">
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col items-start justify-center gap-2 px-4 py-6">
         <h2 className="text-2xl font-semibold tracking-tight">
           All your AI models. One workspace.
         </h2>

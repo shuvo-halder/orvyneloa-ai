@@ -714,3 +714,13 @@ the same way; effective settings now always report `freeOnly: true`
 (legacy saved false and env default ignored), with a unit test.
 Paid, unknown-price, and stale-verification models stay closed; a
 saved provider key only unlocks that provider's verified free models.
+
+## 2026-12-29 — Tighter layout (ported from ui/tighter-layout)
+
+Branch `ui/tighter-layout` (27e0a9a) is based on the unrelated Grok
+export on `main`, so its five-file layout tightening was ported to the
+master Next.js components instead of merging the Grok tree: `/admin`
+uses the width (max-w-6xl, two columns on lg, provider keys full
+width), composer drops the permanent hint line (disabled reason still
+shows), sidebar/message list/empty state/header spacing tightened,
+desktop sidebar 72 -> 64. No auth, API, or provider code touched.

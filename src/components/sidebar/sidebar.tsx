@@ -279,7 +279,7 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-col gap-3 p-3">
+      <div className="flex flex-col gap-2 px-3 pb-2 pt-3">
         <button
           type="button"
           onClick={handleNewChat}
@@ -336,7 +336,7 @@ export function Sidebar({
           </p>
         ) : (
           groups.map((group) => (
-            <div key={group.label} className="mb-4">
+            <div key={group.label} className="mb-3">
               <h2 className="px-2 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {group.label}
               </h2>
@@ -654,7 +654,7 @@ export function Sidebar({
         )}
       </nav>
 
-      <div className="border-t border-border p-3">
+      <div className="border-t border-border px-3 py-2">
         {mode === "api" ? (
           <p className="rounded-md bg-muted px-2 py-1.5 text-xs text-muted-foreground">
             Synced with your account database.

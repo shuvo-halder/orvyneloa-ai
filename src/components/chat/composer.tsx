@@ -73,7 +73,7 @@ export function Composer({
   const cannotSend = disabled || streaming || value.trim().length === 0;
 
   return (
-    <div className="border-t border-border bg-background px-3 pb-3 pt-2 sm:px-4">
+    <div className="border-t border-border bg-background px-3 pb-2 pt-2 sm:px-4">
       <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
         <label htmlFor="chat-composer" className="sr-only">
           Message
@@ -112,9 +112,11 @@ export function Composer({
           </Button>
         )}
       </div>
-      <p className="mx-auto mt-1.5 w-full max-w-3xl text-xs text-muted-foreground">
-        {disabled && disabledReason ? disabledReason : "Enter to send · Shift+Enter for a new line"}
-      </p>
+      {disabled && disabledReason ? (
+        <p className="mx-auto mt-1.5 w-full max-w-3xl text-xs text-muted-foreground">
+          {disabledReason}
+        </p>
+      ) : null}
     </div>
   );
 }
