@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Orvyneloa",
+      "hasCanvas": false,
+      "bodyTextLen": 815,
+      "bodyTextHash": "7dfb858287a857b695a5f4ee0cbf2408ea9d9203b97f4861b3e1d125939d1b12",
+      "bodyTextPrefix": "WORKSPACE Orvyneloa New thread New thread Empty Admin New thread",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/orvyneloa-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Orvyneloa",
+      "hasCanvas": false,
+      "bodyTextLen": 500,
+      "bodyTextHash": "24a36d722c78b52d47d95cc8188b721115612022fa1b821804e4d1871f3b95e7",
+      "bodyTextPrefix": "New thread Grok 4.5 GROK 4.5 What should we work through? One qu",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/orvyneloa-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/orvyneloa-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

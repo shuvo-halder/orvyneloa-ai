@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/admin",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Orvyneloa",
+      "hasCanvas": false,
+      "bodyTextLen": 701,
+      "bodyTextHash": "bdf7beb2eccfef618bd64543471902014f0488ffb6278c0ff7e2f6f621ca8633",
+      "bodyTextPrefix": "Workspace Admin Threads 1 Messages 0 Route Live 01 Workspace Pau",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/admin-desktop.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Orvyneloa",
+      "hasCanvas": false,
+      "bodyTextLen": 701,
+      "bodyTextHash": "bdf7beb2eccfef618bd64543471902014f0488ffb6278c0ff7e2f6f621ca8633",
+      "bodyTextPrefix": "Workspace Admin Threads 1 Messages 0 Route Live 01 Workspace Pau",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/admin-desktop-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/admin-desktop.json"
+}
