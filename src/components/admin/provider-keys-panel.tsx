@@ -26,13 +26,19 @@ interface CardState {
   messageOk: boolean;
 }
 
-const emptyCard: CardState = { apiKey: "", consent: false, busy: false, message: null, messageOk: false };
+const emptyCard: CardState = {
+  apiKey: "",
+  consent: false,
+  busy: false,
+  message: null,
+  messageOk: false,
+};
 
 /**
  * Admin panel for provider API keys (2026-12-24). Keys are write-only:
  * the panel only ever shows the masked last-4 returned by the API.
  */
-export function ProviderKeysPanel() {
+export function ProviderKeysPanel({ embedded = false }: { embedded?: boolean }) {
   const [items, setItems] = useState<ProviderKeyItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cards, setCards] = useState<Record<string, CardState>>({});
@@ -59,13 +65,13 @@ export function ProviderKeysPanel() {
   }
 
   function patchCard(slug: string, patch: Partial<CardState>) {
-    setCards((previous) => ({ ...previous, [slug]: { ...(previous[slug] ?? emptyCard), ...patch } }));
+    setCards((previous) => ({
+      ...previous,
+      [slug]: { ...(previous[slug] ?? emptyCard), ...patch },
+    }));
   }
 
-  async function act(
-    item: ProviderKeyItem,
-    action: "save" | "delete" | "toggle" | "test",
-  ) {
+  async function act(item: ProviderKeyItem, action: "save" | "delete" | "toggle" | "test") {
     const state = card(item.slug);
     patchCard(item.slug, { busy: true, message: null });
     try {
@@ -74,7 +80,10 @@ export function ProviderKeysPanel() {
         response = await fetch(`/api/admin/providers/${item.slug}/key`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ apiKey: state.apiKey.trim(), consent: state.consent || item.consented }),
+          body: JSON.stringify({
+            apiKey: state.apiKey.trim(),
+            consent: state.consent || item.consented,
+          }),
         });
       } else if (action === "delete") {
         if (!window.confirm(`Delete the saved ${item.displayName} API key?`)) {
@@ -86,7 +95,10 @@ export function ProviderKeysPanel() {
         response = await fetch(`/api/admin/providers/${item.slug}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isEnabled: !item.isEnabled, consent: state.consent || item.consented }),
+          body: JSON.stringify({
+            isEnabled: !item.isEnabled,
+            consent: state.consent || item.consented,
+          }),
         });
       } else {
         response = await fetch(`/api/admin/providers/${item.slug}/test`, { method: "POST" });
@@ -124,23 +136,30 @@ export function ProviderKeysPanel() {
     }
   }
 
-  return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Admin — API keys</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Add provider API keys here. Keys are encrypted on the server and never shown again —
-          only the last 4 characters. Saving a key enables that provider; free-only mode still
-          applies, so only verified-free models can run.
-        </p>
-      </div>
+  const content = (
+    <>
+      {embedded ? null : (
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Admin — API keys</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Add provider API keys here. Keys are encrypted on the server and never shown again —
+            only the last 4 characters. Saving a key enables that provider; free-only mode still
+            applies, so only verified-free models can run.
+          </p>
+        </div>
+      )}
 
       {error ? (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+        >
           {error}
         </p>
       ) : null}
-      {items === null && !error ? <p className="text-sm text-muted-foreground">Loading providers…</p> : null}
+      {items === null && !error ? (
+        <p className="text-sm text-muted-foreground">Loading providers…</p>
+      ) : null}
 
       {items?.map((item) => {
         const state = card(item.slug);
@@ -174,7 +193,10 @@ export function ProviderKeysPanel() {
             </div>
 
             {!item.masterKeyConfigured ? (
-              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+              >
                 Server master key is not configured, so keys cannot be stored yet.
               </p>
             ) : null}
@@ -200,7 +222,9 @@ export function ProviderKeysPanel() {
                 onChange={(event) => patchCard(item.slug, { consent: event.target.checked })}
               />
               <span>
-                <span className="font-medium">I consent to sending context to {item.displayName}</span>
+                <span className="font-medium">
+                  I consent to sending context to {item.displayName}
+                </span>
                 <span className="block text-xs text-muted-foreground">{item.consentNote}</span>
               </span>
             </label>
@@ -208,7 +232,11 @@ export function ProviderKeysPanel() {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                disabled={state.busy || state.apiKey.trim().length < 20 || !(state.consent || item.consented)}
+                disabled={
+                  state.busy ||
+                  state.apiKey.trim().length < 20 ||
+                  !(state.consent || item.consented)
+                }
                 onClick={() => void act(item, "save")}
               >
                 {state.busy ? "Working…" : "Save key & enable"}
@@ -256,6 +284,12 @@ export function ProviderKeysPanel() {
           </section>
         );
       })}
-    </main>
+    </>
   );
+
+  if (embedded) {
+    return <div className="flex flex-col gap-4">{content}</div>;
+  }
+
+  return <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">{content}</main>;
 }

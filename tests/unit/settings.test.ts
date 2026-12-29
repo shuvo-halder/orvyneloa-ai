@@ -64,6 +64,23 @@ describe("toEffectiveSettings defaults", () => {
     expect(DEFAULT_SETTINGS.fallbackEnabled).toBe(false);
     expect(DEFAULT_SETTINGS.summarizationEnabled).toBe(false);
   });
+
+  it("ignores a legacy saved freeOnly=false", () => {
+    const row = {
+      defaultProviderId: null,
+      defaultModelId: null,
+      systemPrompt: null,
+      contextTokenLimit: null,
+      maxOutputTokens: null,
+      theme: "system",
+      freeOnly: false,
+      fallbackEnabled: false,
+      summarizationEnabled: false,
+      fallbackConsentedAt: null,
+      freeOnlyDisabledConfirmedAt: null,
+    } as Parameters<typeof toEffectiveSettings>[0];
+    expect(toEffectiveSettings(row).freeOnly).toBe(true);
+  });
 });
 
 describe("usage window (MN-P06-005 foundation)", () => {

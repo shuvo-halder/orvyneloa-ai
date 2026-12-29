@@ -3,9 +3,10 @@ import Link from "next/link";
 import { requireSessionUser } from "@/lib/auth/guards";
 
 const NAV = [
+  { href: "/admin", label: "Admin" },
   { href: "/settings/general", label: "General" },
   { href: "/settings/providers", label: "Providers" },
-  { href: "/admin/providers", label: "API keys (admin)" },
+  { href: "/admin/providers", label: "API keys" },
   { href: "/settings/models", label: "Models" },
   { href: "/settings/usage", label: "Usage" },
   { href: "/settings/data", label: "Data & privacy" },

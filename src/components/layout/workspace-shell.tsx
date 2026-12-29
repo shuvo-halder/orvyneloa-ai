@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Menu, Monitor, Moon, PanelLeft, Sun, X } from "lucide-react";
 
@@ -288,6 +289,12 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
 
           <span className="flex shrink-0 items-center gap-2">
             <ModelSelector />
+            <Link
+              href="/admin"
+              className="inline-flex h-10 items-center rounded-md px-3 text-sm font-medium hover:bg-accent"
+            >
+              Admin
+            </Link>
             <ThemeToggleButton />
             <SignOutButton />
           </span>
