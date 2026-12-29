@@ -138,15 +138,15 @@ export function AdminConsole() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8">
-      <div>
+    <main className="mx-auto grid w-full max-w-6xl items-start gap-4 px-4 py-6 lg:grid-cols-2">
+      <div className="lg:col-span-2">
         <Link
           href="/"
           className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
           Back to chat
         </Link>
-        <h1 className="mt-3 text-3xl tracking-tight">Admin</h1>
+        <h1 className="mt-2 text-2xl tracking-tight">Admin</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           Keys, routing, and workspace defaults. Changes go through the same settings and provider
           APIs as the rest of the app. A database is required.
@@ -156,24 +156,24 @@ export function AdminConsole() {
       {error ? (
         <p
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm lg:col-span-2"
         >
           {error}
         </p>
       ) : null}
       {savedAt ? (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p role="status" className="text-sm text-muted-foreground lg:col-span-2">
           Saved at {savedAt}.
         </p>
       ) : null}
 
-      <section className="grid grid-cols-3 gap-3">
+      <section className="grid grid-cols-3 gap-3 lg:col-span-2">
         <Stat label="Free-only" value="Always on" />
         <Stat label="Fallback" value={settings ? (settings.fallbackEnabled ? "On" : "Off") : "—"} />
         <Stat label="Models" value={String(models.length)} />
       </section>
 
-      <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+      <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
         <h2 className="text-base font-medium">Routing</h2>
         <div className="flex min-h-11 w-full items-center gap-4 rounded-md border border-border px-3 py-3">
           <span className="min-w-0 flex-1">
@@ -200,7 +200,7 @@ export function AdminConsole() {
         />
       </section>
 
-      <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+      <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
         <h2 className="text-base font-medium">Workspace</h2>
         <label className="flex flex-col gap-2 text-sm font-medium" htmlFor="admin-model">
           Default model
@@ -296,12 +296,12 @@ export function AdminConsole() {
         </div>
       </section>
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3 lg:col-span-2">
         <h2 className="text-base font-medium">Provider keys</h2>
         <ProviderKeysPanel embedded />
       </section>
 
-      <section className="flex flex-wrap gap-3 text-sm">
+      <section className="flex flex-wrap gap-3 text-sm lg:col-span-2">
         <Link href="/settings/usage" className="underline-offset-4 hover:underline">
           Usage
         </Link>
@@ -318,7 +318,7 @@ export function AdminConsole() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-3 py-4">
+    <div className="rounded-lg border border-border bg-card px-3 py-3">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 text-xl tabular-nums">{value}</p>
     </div>

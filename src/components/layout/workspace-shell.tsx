@@ -220,7 +220,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
       {isDesktop ? (
         <aside
           aria-label="Sidebar"
-          className={cn("shrink-0 border-r border-border bg-card", collapsed ? "w-16" : "w-72")}
+          className={cn("shrink-0 border-r border-border bg-card", collapsed ? "w-16" : "w-64")}
         >
           <Sidebar activeConversationId={activeConversationId} collapsed={collapsed} />
         </aside>
@@ -264,7 +264,7 @@ function ShellInner({ children, activeConversationId, headerTitle }: WorkspaceSh
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-4">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 sm:px-4">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
