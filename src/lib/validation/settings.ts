@@ -43,14 +43,14 @@ export type SettingsPatch = Omit<
 
 /**
  * Pure validation of a settings patch beyond schema shape:
- * - free-only can only be turned off with explicit confirmation;
+ * - free-only cannot be turned off; only verified free models may run;
  * - fallback can only be enabled with explicit consent (issue #39,
  *   docs/API.md §9: "Fallback cannot be enabled without consent").
  * Returns an error message or null when acceptable.
  */
 export function validateSettingsPatch(patch: UpdateSettingsInput): string | null {
-  if (patch.freeOnly === false && patch.confirmFreeOnlyDisable !== true) {
-    return "Disabling free-only mode requires explicit confirmation.";
+  if (patch.freeOnly === false) {
+    return "Free-only mode cannot be disabled. Only verified free models can run.";
   }
   if (patch.fallbackEnabled === true && patch.confirmFallbackConsent !== true) {
     return "Enabling provider fallback requires explicit consent.";
@@ -94,6 +94,7 @@ export function routingSettingsPatch(
   next: boolean,
 ): UpdateSettingsInput {
   if (field === "freeOnly") {
+    // Turning free-only off is rejected by validateSettingsPatch.
     return next ? { freeOnly: true } : { freeOnly: false, confirmFreeOnlyDisable: true };
   }
   return next

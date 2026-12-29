@@ -303,33 +303,14 @@ export default function GeneralSettingsPage() {
         <h2 id="policy-heading" className="text-base font-medium">
           Safety policy
         </h2>
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4"
-            checked={settings?.freeOnly ?? true}
-            disabled={!settings || saving}
-            onChange={(event) => {
-              const next = event.target.checked;
-              if (!next) {
-                const confirmed = window.confirm(
-                  "Disable free-only mode? Paid or unknown-price models may then be used and charged by providers.",
-                );
-                if (!confirmed) return;
-                void patch({ freeOnly: false, confirmFreeOnlyDisable: true });
-              } else {
-                void patch({ freeOnly: true });
-              }
-            }}
-          />
-          <span>
-            <span className="font-medium">Free-only mode (default on, fail-closed)</span>
-            <span className="block text-xs text-muted-foreground">
-              Unknown pricing is ineligible and verification goes stale after 30 days. This cannot
-              guarantee zero provider charges.
-            </span>
+        <p className="text-sm">
+          <span className="font-medium">Free-only is always on</span>
+          <span className="block text-xs text-muted-foreground">
+            Paid and unknown-price models stay closed. A saved API key only runs the verified free
+            models for that provider. A billed key can still be charged by the provider for those
+            same models.
           </span>
-        </label>
+        </p>
         <label className="flex items-start gap-3 text-sm">
           <input
             type="checkbox"

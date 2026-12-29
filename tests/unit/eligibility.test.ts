@@ -181,7 +181,7 @@ describe("evaluateEligibility (MN-P04-005)", () => {
     ).toContain("model_disabled");
   });
 
-  it("allows paid models only when free-only is off", () => {
+  it("rejects paid models even when free-only is off", () => {
     const paid = model({
       pricingStatus: "verified_paid",
       freeEligible: false,
@@ -190,8 +190,8 @@ describe("evaluateEligibility (MN-P04-005)", () => {
     });
     expect(
       evaluateEligibility(paid, mockProvider, { freeOnly: false, consented: true, now: NOW })
-        .eligible,
-    ).toBe(true);
+        .reasons,
+    ).toContain("pricing_paid");
   });
 });
 
