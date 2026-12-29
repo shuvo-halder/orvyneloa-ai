@@ -50,7 +50,8 @@ export function toEffectiveSettings(row: UserSettingsRow | null | undefined): Ef
     const env = getServerEnv();
     return {
       ...DEFAULT_SETTINGS,
-      freeOnly: env.FREE_ONLY_DEFAULT,
+      // Free-only is not configurable: paid/unknown models never run.
+      freeOnly: true,
       fallbackEnabled: env.PROVIDER_FALLBACK_DEFAULT,
     };
   }
@@ -61,7 +62,8 @@ export function toEffectiveSettings(row: UserSettingsRow | null | undefined): Ef
     contextTokenLimit: row.contextTokenLimit,
     maxOutputTokens: row.maxOutputTokens,
     theme: row.theme,
-    freeOnly: row.freeOnly,
+    // Ignore any legacy saved freeOnly=false; policy is always on.
+    freeOnly: true,
     fallbackEnabled: row.fallbackEnabled,
     summarizationEnabled: row.summarizationEnabled,
     fallbackConsentedAt: row.fallbackConsentedAt?.toISOString() ?? null,

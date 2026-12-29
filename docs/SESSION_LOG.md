@@ -702,3 +702,15 @@ INVALID_ARGUMENT"); upstream body/message never forwarded. Gemini
 400 bad-key messages map to authentication_failed. Also suppressed
 the AI SDK default onError console logging, which printed the full
 error object incl. requestBodyValues (prompts) and responseBody.
+
+## 2026-12-29 — Free models only, always on
+
+Branch `fix/free-models-only` makes free-only non-configurable:
+eligibility ignores any saved `freeOnly=false`, settings validation
+rejects disabling it, and the general/provider settings pages show
+"Free-only is always on" instead of a toggle. Merged current master
+(admin control room, PR #94) into the branch and aligned `/admin`
+the same way; effective settings now always report `freeOnly: true`
+(legacy saved false and env default ignored), with a unit test.
+Paid, unknown-price, and stale-verification models stay closed; a
+saved provider key only unlocks that provider's verified free models.
