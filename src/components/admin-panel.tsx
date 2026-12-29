@@ -96,7 +96,7 @@ export function AdminPanel() {
         </Link>
         <h1 className="font-serif text-2xl tracking-tight">Admin</h1>
       </header>
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8">
+      <main className="mx-auto grid w-full max-w-6xl items-start gap-4 px-4 py-6 lg:grid-cols-2">
         <section className="grid grid-cols-3 gap-3">
           <Stat label="Threads" value={String(conversations.length)} />
           <Stat label="Messages" value={String(messages)} />
@@ -105,7 +105,7 @@ export function AdminPanel() {
 
         <section className="rounded-xl border border-line bg-elevated p-4">
           <p className="font-mono text-xs text-faint">01</p>
-          <h2 className="mt-2 font-serif text-3xl tracking-tight">Workspace</h2>
+          <h2 className="mt-1 font-serif text-2xl tracking-tight">Workspace</h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             Pause stops new prompts. Threads already on this device stay put.
           </p>
@@ -121,7 +121,7 @@ export function AdminPanel() {
 
         <section className="rounded-xl border border-line bg-elevated p-4">
           <p className="font-mono text-xs text-faint">02</p>
-          <h2 className="mt-2 font-serif text-3xl tracking-tight">Routes</h2>
+          <h2 className="mt-1 font-serif text-2xl tracking-tight">Routes</h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             Only Grok has a key on this server. Closing it fails the route instead of guessing another model.
             The others can be hidden, not opened.
@@ -150,7 +150,7 @@ export function AdminPanel() {
 
         <section className="rounded-xl border border-line bg-elevated p-4">
           <p className="font-mono text-xs text-faint">03</p>
-          <h2 className="mt-2 font-serif text-3xl tracking-tight">Generation</h2>
+          <h2 className="mt-1 font-serif text-2xl tracking-tight">Generation</h2>
           <label className="mt-4 block text-sm font-medium" htmlFor="system-prompt">
             System prompt
           </label>
@@ -191,7 +191,7 @@ export function AdminPanel() {
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="font-mono text-xs text-faint">04</p>
-              <h2 className="mt-2 font-serif text-3xl tracking-tight">Threads</h2>
+              <h2 className="mt-1 font-serif text-2xl tracking-tight">Threads</h2>
             </div>
             <button
               type="button"
@@ -244,9 +244,9 @@ export function AdminPanel() {
           </ul>
         </section>
 
-        <section className="rounded-xl border border-line p-4">
+        <section className="rounded-xl border border-line p-4 lg:col-span-2">
           <p className="font-mono text-xs text-faint">05</p>
-          <h2 className="mt-2 font-serif text-3xl tracking-tight">Reset</h2>
+          <h2 className="mt-1 font-serif text-2xl tracking-tight">Reset</h2>
           <div className="mt-4 flex flex-col gap-3 sm:flex-row">
             {resetArmed ? (
               <Confirm

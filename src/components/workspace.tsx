@@ -115,11 +115,9 @@ export function Workspace() {
       </div>
 
       <aside className="hidden w-72 shrink-0 flex-col border-l border-line bg-sidebar xl:flex">
-        <div className="px-4 pt-5 pb-3">
+        <div className="flex items-center justify-between px-4 pt-4 pb-3">
           <p className="text-xs font-medium tracking-widest text-faint uppercase">Models</p>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            A route opens only when the provider is connected. Unknown keys stay closed.
-          </p>
+          <span className={`size-1.5 rounded-pill ${model.connected ? "bg-ok" : "bg-line-strong"}`} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3">
           <ModelList />

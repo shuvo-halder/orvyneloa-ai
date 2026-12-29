@@ -31,7 +31,7 @@ export function Composer({
     <div className="relative px-4 pb-4">
       <div className="thread-fade pointer-events-none absolute inset-x-0 -top-8 h-8" />
       <form
-        className="mx-auto w-full max-w-2xl rounded-xl border border-line bg-elevated p-2"
+        className="mx-auto flex w-full max-w-2xl items-end gap-2 rounded-xl border border-line bg-elevated p-2 focus-within:border-line-strong"
         onSubmit={(event) => {
           event.preventDefault();
           if (streaming) onStop();
@@ -47,7 +47,7 @@ export function Composer({
           rows={1}
           value={value}
           placeholder="Message Orvyneloa"
-          className="max-h-44 w-full resize-none bg-transparent px-3 py-2 text-base leading-relaxed outline-none placeholder:text-faint"
+          className="max-h-44 min-h-10 w-full flex-1 resize-none bg-transparent px-2 py-2 text-base leading-relaxed outline-none placeholder:text-faint"
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
@@ -56,20 +56,18 @@ export function Composer({
             }
           }}
         />
-        <div className="flex items-center justify-between gap-3 px-2 pt-1 pb-1">
-          <p className={`min-w-0 truncate text-xs ${error ? "text-danger" : "text-faint"}`}>
-            {error ?? "Enter to send. Shift+Enter for a new line."}
-          </p>
-          <button
-            type="submit"
-            disabled={!streaming && !canSend}
-            aria-label={streaming ? "Stop reply" : "Send message"}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-pill bg-accent text-accent-fg disabled:opacity-40"
-          >
-            {streaming ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-4" />}
-          </button>
-        </div>
+        <button
+          type="submit"
+          disabled={!streaming && !canSend}
+          aria-label={streaming ? "Stop reply" : "Send message"}
+          className="mb-0.5 inline-flex size-10 shrink-0 items-center justify-center rounded-pill bg-accent text-accent-fg disabled:opacity-40"
+        >
+          {streaming ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-4" />}
+        </button>
       </form>
+      {error ? (
+        <p className="mx-auto mt-2 w-full max-w-2xl px-2 text-xs text-danger">{error}</p>
+      ) : null}
     </div>
   );
 }

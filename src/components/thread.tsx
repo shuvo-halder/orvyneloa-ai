@@ -150,20 +150,20 @@ export function Thread({
           <p className="text-xs font-medium tracking-widest text-faint uppercase">
             {model.connected ? model.name : `${model.name} is locked`}
           </p>
-          <h2 className="mt-3 max-w-xl font-serif text-4xl leading-tight tracking-tight text-balance sm:text-5xl">
+          <h2 className="mt-2 max-w-xl font-serif text-3xl leading-tight tracking-tight text-balance sm:text-4xl">
             What should we <span className="italic">work through?</span>
           </h2>
-          <p className="mt-4 max-w-lg text-base leading-relaxed text-muted">
-            One quiet place for the models you already trust. This preview answers with Grok.
-            Anything else fails closed until a key is stored on the server.
+          <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
+            Prompts stay on this device until a connected model is chosen. Locked routes are not
+            sent.
           </p>
-          <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {PROMPTS.map((prompt) => (
               <button
                 key={prompt.index}
                 type="button"
                 onClick={() => onPrompt(prompt.body)}
-                className="rounded-lg border border-line bg-elevated p-4 text-left hover:border-line-strong hover:bg-subtle"
+                className="rounded-lg border border-line bg-elevated px-3 py-3 text-left hover:border-line-strong hover:bg-subtle"
               >
                 <span className="font-mono text-xs text-faint">{prompt.index}</span>
                 <span className="mt-2 block text-sm font-medium">{prompt.title}</span>

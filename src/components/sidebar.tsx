@@ -25,9 +25,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full w-full flex-col">
-      <div className="px-4 pt-5 pb-4">
-        <p className="text-xs font-medium tracking-widest text-faint uppercase">Workspace</p>
-        <h1 className="mt-1 font-serif text-3xl tracking-tight text-balance">Orvyneloa</h1>
+      <div className="px-4 pt-4 pb-3">
+        <h1 className="font-serif text-2xl tracking-tight">Orvyneloa</h1>
       </div>
       <div className="px-3">
         <button
