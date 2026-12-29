@@ -82,27 +82,28 @@ export function evaluateEligibility(
     reasons.push("context_too_small");
   }
 
-  if (input.freeOnly) {
-    if (!model.freeEligible || model.pricingStatus !== "verified_free") {
-      reasons.push(model.pricingStatus === "verified_paid" ? "pricing_paid" : "pricing_unknown");
-      if (!model.freeEligible && model.pricingStatus === "verified_free") {
-        reasons.push("not_free_eligible");
-      }
-    } else {
-      if (!isZeroPrice(model.inputPricePerMillion) || !isZeroPrice(model.outputPricePerMillion)) {
-        reasons.push("pricing_paid");
-      }
-      // Issue #26: mock pricing is perpetual (see
-      // isPerpetualPricingModel) — never stale by calendar date.
-      if (!isPerpetualPricingModel(model)) {
-        if (!model.pricingVerifiedAt) {
-          reasons.push("pricing_unknown");
-        } else {
-          const verifiedAt = Date.parse(model.pricingVerifiedAt);
-          const ageMs = now.getTime() - verifiedAt;
-          if (Number.isNaN(verifiedAt) || ageMs < 0 || ageMs > maxAgeDays * 24 * 60 * 60 * 1000) {
-            reasons.push("pricing_stale");
-          }
+  // Paid, unknown, and stale models never run. A saved freeOnly=false
+  // cannot open them: the flag is ignored on purpose.
+  void input.freeOnly;
+  if (!model.freeEligible || model.pricingStatus !== "verified_free") {
+    reasons.push(model.pricingStatus === "verified_paid" ? "pricing_paid" : "pricing_unknown");
+    if (!model.freeEligible && model.pricingStatus === "verified_free") {
+      reasons.push("not_free_eligible");
+    }
+  } else {
+    if (!isZeroPrice(model.inputPricePerMillion) || !isZeroPrice(model.outputPricePerMillion)) {
+      reasons.push("pricing_paid");
+    }
+    // Issue #26: mock pricing is perpetual (see
+    // isPerpetualPricingModel) — never stale by calendar date.
+    if (!isPerpetualPricingModel(model)) {
+      if (!model.pricingVerifiedAt) {
+        reasons.push("pricing_unknown");
+      } else {
+        const verifiedAt = Date.parse(model.pricingVerifiedAt);
+        const ageMs = now.getTime() - verifiedAt;
+        if (Number.isNaN(verifiedAt) || ageMs < 0 || ageMs > maxAgeDays * 24 * 60 * 60 * 1000) {
+          reasons.push("pricing_stale");
         }
       }
     }

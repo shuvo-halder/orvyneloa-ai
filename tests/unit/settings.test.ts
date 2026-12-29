@@ -6,7 +6,11 @@ import {
   usageQuerySchema,
   validateSettingsPatch,
 } from "@/lib/validation/settings";
-import { DEFAULT_SETTINGS, buildSettingsSet, toEffectiveSettings } from "@/lib/db/repositories/settings";
+import {
+  DEFAULT_SETTINGS,
+  buildSettingsSet,
+  toEffectiveSettings,
+} from "@/lib/db/repositories/settings";
 
 describe("updateSettingsSchema (MN-P06-001)", () => {
   it("accepts a valid patch and rejects unknown keys (strict)", () => {
@@ -25,9 +29,11 @@ describe("updateSettingsSchema (MN-P06-001)", () => {
     ).toMatchObject({ contextTokenLimit: null, maxOutputTokens: null });
   });
 
-  it("requires explicit confirmation to disable free-only", () => {
-    expect(validateSettingsPatch({ freeOnly: false })).toContain("confirmation");
-    expect(validateSettingsPatch({ freeOnly: false, confirmFreeOnlyDisable: true })).toBeNull();
+  it("rejects disabling free-only, with or without confirmation", () => {
+    expect(validateSettingsPatch({ freeOnly: false })).toContain("cannot be disabled");
+    expect(validateSettingsPatch({ freeOnly: false, confirmFreeOnlyDisable: true })).toContain(
+      "cannot be disabled",
+    );
     expect(validateSettingsPatch({ freeOnly: true })).toBeNull();
   });
 
@@ -93,9 +99,10 @@ describe("routingSettingsPatch (issue #52)", () => {
       confirmFallbackConsent: true,
     });
     expect(routingSettingsPatch("fallbackEnabled", false)).toEqual({ fallbackEnabled: false });
-    // Every generated patch passes server-side validation (no 422).
+    expect(validateSettingsPatch(routingSettingsPatch("freeOnly", false))).toContain(
+      "cannot be disabled",
+    );
     for (const patch of [
-      routingSettingsPatch("freeOnly", false),
       routingSettingsPatch("freeOnly", true),
       routingSettingsPatch("fallbackEnabled", true),
       routingSettingsPatch("fallbackEnabled", false),
@@ -108,12 +115,14 @@ describe("routingSettingsPatch (issue #52)", () => {
 describe("buildSettingsSet audit timestamps (issue #54)", () => {
   it("persists fallback consent and free-only-disable timestamps", () => {
     const at = new Date("2026-12-23T00:00:00.000Z");
-    expect(
-      buildSettingsSet({ fallbackEnabled: true, fallbackConsentedAt: at }),
-    ).toMatchObject({ fallbackEnabled: true, fallbackConsentedAt: at });
-    expect(
-      buildSettingsSet({ freeOnly: false, freeOnlyDisabledConfirmedAt: at }),
-    ).toMatchObject({ freeOnly: false, freeOnlyDisabledConfirmedAt: at });
+    expect(buildSettingsSet({ fallbackEnabled: true, fallbackConsentedAt: at })).toMatchObject({
+      fallbackEnabled: true,
+      fallbackConsentedAt: at,
+    });
+    expect(buildSettingsSet({ freeOnly: false, freeOnlyDisabledConfirmedAt: at })).toMatchObject({
+      freeOnly: false,
+      freeOnlyDisabledConfirmedAt: at,
+    });
     expect(buildSettingsSet({ theme: "dark" })).toEqual({ theme: "dark" });
   });
 });

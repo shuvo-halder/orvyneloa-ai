@@ -233,33 +233,13 @@ export default function ProviderSettingsPage() {
         <h2 id="routing-heading" className="text-base font-medium">
           Routing policy
         </h2>
-        <label className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4"
-            checked={settings?.freeOnly ?? true}
-            disabled={!settings || savingSettings}
-            onChange={(event) => {
-              const next = event.target.checked;
-              if (
-                !next &&
-                !window.confirm(
-                  "Disable free-only mode? Paid or unknown-price models may then be used and charged by providers.",
-                )
-              ) {
-                return;
-              }
-              void patchSettings(routingSettingsPatch("freeOnly", next));
-            }}
-          />
-          <span>
-            <span className="font-medium">Free-only mode (default on)</span>
-            <span className="block text-xs text-muted-foreground">
-              Unknown or paid pricing is ineligible. Application filtering cannot guarantee zero
-              provider charges.
-            </span>
+        <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
+          <span className="font-medium">Free-only is always on</span>
+          <span className="block text-xs text-muted-foreground">
+            Paid and unknown-price models stay closed. A key only unlocks the verified free models
+            for that provider.
           </span>
-        </label>
+        </p>
         <label className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm">
           <input
             type="checkbox"
