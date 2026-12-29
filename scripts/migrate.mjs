@@ -1,90 +1,86 @@
 #!/usr/bin/env node
 /**
- * Deploy-time database migrator (node-postgres, `pg`).
+ * Production migration runner (issues #40/#43).
  *
- * Runs during `npm run build` — on every Vercel deploy — applying pending files
- * in ../migrations to DATABASE_URL. Each file is applied in one transaction and
- * recorded in a `_migrations` table, so it runs once and is safe to re-run.
+ * Applies version-controlled Drizzle migrations from ./drizzle to
+ * DATABASE_URL using only `pg` (traced into the standalone bundle;
+ * drizzle-orm itself is bundled into server chunks and not
+ * importable from the standalone output). Bookkeeping matches
+ * drizzle-kit's exactly: schema/table drizzle.__drizzle_migrations,
+ * hash = sha256(sql file), created_at = journal `when`, so
+ * `pnpm db:migrate` and this runner interoperate. Forward-only;
+ * each migration runs in its own transaction with its bookkeeping
+ * row. Never drops data.
  *
- * The read is non-recursive, so the opt-in auth schema under migrations/auth/
- * is not applied to an app that never asked for sign-in.
- *
- * No DATABASE_URL (local / preview builds) -> skip; the PGLite fallback applies
- * the same files at startup instead (see src/lib/db.ts).
+ * Usage: DATABASE_URL=postgres://... node scripts/migrate.mjs
  */
-import { readdir, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
 import pg from "pg";
-import { pendingMigrations } from "./migration-plan.mjs";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  console.log(
-    "[migrate] DATABASE_URL not set — skipping (the PGLite fallback migrates itself).",
-  );
-  process.exit(0);
-}
-
-const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), "..", "migrations");
-
-async function main() {
-  let entries;
-  try {
-    entries = await readdir(migrationsDir);
-  } catch {
-    console.log("[migrate] no migrations/ directory — nothing to do.");
-    return;
-  }
-  // An app with no schema of its own must not pay for a database connection.
-  if (pendingMigrations(entries, []).length === 0) {
-    console.log("[migrate] no migrations — nothing to do.");
-    return;
-  }
-
-  const pool = new pg.Pool({ connectionString: databaseUrl, max: 1 });
-  const client = await pool.connect();
-  try {
-    await client.query(
-      "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
-    );
-    const applied = (await client.query("SELECT name FROM _migrations")).rows.map(
-      (r) => r.name,
-    );
-
-    let count = 0;
-    for (const { name } of pendingMigrations(entries, applied)) {
-      const text = await readFile(join(migrationsDir, name), "utf8");
-      try {
-        await client.query("BEGIN");
-        // pg's simple-query protocol runs a whole multi-statement file at once.
-        await client.query(text);
-        await client.query("INSERT INTO _migrations (name) VALUES ($1)", [name]);
-        await client.query("COMMIT");
-      } catch (err) {
-        console.error(`[migrate] error applying ${name}`);
-        try {
-          await client.query("ROLLBACK");
-        } catch {
-          // ROLLBACK fails when the connection died — keep the original error.
-        }
-        throw err;
-      }
-      console.log(`[migrate] applied ${name}`);
-      count += 1;
-    }
-    console.log(count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.");
-  } finally {
-    client.release();
-    await pool.end();
-  }
-}
-
-main().catch((err) => {
-  console.error("[migrate] failed:", err?.message || err);
-  // pg errors carry the context needed to debug a bad SQL file.
-  for (const key of ["code", "detail", "hint", "position", "where"]) {
-    if (err?.[key] != null) console.error(`[migrate]   ${key}: ${err[key]}`);
-  }
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error("DATABASE_URL is required");
   process.exit(1);
-});
+}
+
+const drizzleDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "drizzle",
+);
+const journal = JSON.parse(
+  await readFile(path.join(drizzleDir, "meta", "_journal.json"), "utf8"),
+);
+
+const pool = new pg.Pool({ connectionString });
+try {
+  await pool.query("create schema if not exists drizzle");
+  await pool.query(
+    `create table if not exists drizzle.__drizzle_migrations (
+       id serial primary key,
+       hash text not null,
+       created_at bigint
+     )`,
+  );
+  const applied = new Set(
+    (await pool.query("select hash from drizzle.__drizzle_migrations")).rows.map(
+      (r) => r.hash,
+    ),
+  );
+
+  let count = 0;
+  for (const entry of journal.entries) {
+    const sql = await readFile(path.join(drizzleDir, `${entry.tag}.sql`), "utf8");
+    const hash = createHash("sha256").update(sql).digest("hex");
+    if (applied.has(hash)) continue;
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      // Drizzle statement breakpoints are SQL comments in the file;
+      // pg executes the whole script as one multi-statement query.
+      await client.query(sql.replaceAll("--> statement-breakpoint", ""));
+      await client.query(
+        "insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)",
+        [hash, entry.when],
+      );
+      await client.query("commit");
+      count += 1;
+      console.log(`applied ${entry.tag}`);
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  console.log(
+    count === 0
+      ? "migrations already up to date"
+      : `migrations applied successfully (${count} new)`,
+  );
+} finally {
+  await pool.end();
+}
