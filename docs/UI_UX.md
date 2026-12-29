@@ -1,7 +1,7 @@
 # Orvyneloa — UI/UX Design System
 
 - Status: Phase 00 baseline
-- Last updated: 2026-12-09
+- Last updated: 2026-12-29
 - Related: `PRD.md`, `ARCHITECTURE.md`, `SECURITY.md`
 
 ## 1. Experience Goals
@@ -15,7 +15,7 @@ Orvyneloa should feel like a focused, premium AI workspace:
 - Accessible by keyboard and assistive technology.
 - Honest about streaming, errors, model selection, pricing, and privacy.
 
-Avoid copying another product’s branding. Use a restrained neutral palette, graphite dark mode, off-white light mode, and indigo accent.
+Avoid copying another product’s branding. Use a warm paper light mode, ink text, and a warm graphite dark mode. No second accent hue. Headings may use a system serif. Do not add a build-time font download.
 
 ## 2. Routes and Page Structure
 
@@ -59,31 +59,31 @@ Initial tokens (final values verified for contrast in Phase 03):
 
 | Token | Value | Usage |
 |---|---|---|
-| `--background` | `#F7F7F4` | Off-white app background |
-| `--surface` | `#FFFFFF` | Panels/cards |
-| `--surface-muted` | `#F0F0EC` | Hover/inset areas |
-| `--foreground` | `#18181B` | Primary text |
-| `--muted-foreground` | `#52525B` | Secondary text |
-| `--border` | `#DEDED8` | Dividers/borders |
-| `--accent` | `#4F46E5` | Primary accent |
-| `--accent-foreground` | `#FFFFFF` | Text on accent |
-| `--danger` | `#B91C1C` | Destructive actions |
-| `--focus-ring` | `#4338CA` | Keyboard focus |
+| `--background` | `#F4F1EA` | Warm paper app background |
+| `--surface` | `#EFECE4` | Panels/cards |
+| `--surface-muted` | `#E7E2D8` | Hover/inset areas |
+| `--foreground` | `#1A1916` | Primary text |
+| `--muted-foreground` | `#5E5A53` | Secondary text |
+| `--border` | `#DDD8CE` | Dividers/borders |
+| `--accent` | `#1A1916` | Ink, used for primary actions |
+| `--accent-foreground` | `#F7F5F0` | Text on accent |
+| `--danger` | `#9C3B3B` | Destructive actions |
+| `--focus-ring` | `#1A1916` | Keyboard focus |
 
-### Dark Theme (Graphite)
+### Dark Theme
 
 | Token | Value | Usage |
 |---|---|---|
-| `--background` | `#0B0D10` | App background |
-| `--surface` | `#12151A` | Panels/cards |
-| `--surface-muted` | `#1A1E24` | Hover/inset areas |
-| `--foreground` | `#F4F4F5` | Primary text |
-| `--muted-foreground` | `#A1A1AA` | Secondary text |
-| `--border` | `#292E36` | Dividers/borders |
-| `--accent` | `#818CF8` | Accent adjusted for dark contrast |
-| `--accent-foreground` | `#111318` | Text on accent |
-| `--danger` | `#F87171` | Destructive actions |
-| `--focus-ring` | `#A5B4FC` | Keyboard focus |
+| `--background` | `#141311` | App background |
+| `--surface` | `#1C1B18` | Panels/cards |
+| `--surface-muted` | `#242320` | Hover/inset areas |
+| `--foreground` | `#F3F1EA` | Primary text |
+| `--muted-foreground` | `#A8A49A` | Secondary text |
+| `--border` | `#34322C` | Dividers/borders |
+| `--accent` | `#F3F1EA` | Light ink for primary actions |
+| `--accent-foreground` | `#141311` | Text on accent |
+| `--danger` | `#E08A8A` | Destructive actions |
+| `--focus-ring` | `#CFC9BD` | Keyboard focus |
 
 Rules:
 
@@ -95,6 +95,7 @@ Rules:
 ## 5. Typography
 
 - UI sans-serif stack, self-hosted or system-safe; no build-time network dependency.
+- Headings may use a system serif (`Georgia` or equivalent). Do not fetch a webfont at build time.
 - Code: monospace stack with ligatures disabled by default.
 - Sizes:
   - Body: 15–16px, line-height 1.55–1.7.
