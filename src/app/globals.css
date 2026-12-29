@@ -5,45 +5,45 @@
 
 :root {
   --radius: 0.625rem;
-  --background: #f7f7f4;
-  --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --popover: #ffffff;
-  --popover-foreground: #18181b;
-  --primary: #4f46e5;
-  --primary-foreground: #ffffff;
-  --secondary: #f0f0ec;
-  --secondary-foreground: #18181b;
-  --muted: #f0f0ec;
-  --muted-foreground: #52525b;
-  --accent: #eef2ff;
-  --accent-foreground: #312e81;
-  --destructive: #b91c1c;
-  --border: #deded8;
-  --input: #deded8;
-  --ring: #4338ca;
+  --background: #f4f1ea;
+  --foreground: #1a1916;
+  --card: #efece4;
+  --card-foreground: #1a1916;
+  --popover: #fbfaf7;
+  --popover-foreground: #1a1916;
+  --primary: #1a1916;
+  --primary-foreground: #f7f5f0;
+  --secondary: #e7e2d8;
+  --secondary-foreground: #1a1916;
+  --muted: #e7e2d8;
+  --muted-foreground: #5e5a53;
+  --accent: #e7e2d8;
+  --accent-foreground: #1a1916;
+  --destructive: #9c3b3b;
+  --border: #ddd8ce;
+  --input: #ddd8ce;
+  --ring: #1a1916;
 }
 
 .dark {
-  --background: #0b0d10;
-  --foreground: #f4f4f5;
-  --card: #12151a;
-  --card-foreground: #f4f4f5;
-  --popover: #12151a;
-  --popover-foreground: #f4f4f5;
-  --primary: #818cf8;
-  --primary-foreground: #111318;
-  --secondary: #1a1e24;
-  --secondary-foreground: #f4f4f5;
-  --muted: #1a1e24;
-  --muted-foreground: #a1a1aa;
-  --accent: #1e2230;
-  --accent-foreground: #e0e7ff;
-  --destructive: #f87171;
-  --border: #292e36;
-  --input: #292e36;
-  --ring: #a5b4fc;
+  --background: #141311;
+  --foreground: #f3f1ea;
+  --card: #1c1b18;
+  --card-foreground: #f3f1ea;
+  --popover: #1c1b18;
+  --popover-foreground: #f3f1ea;
+  --primary: #f3f1ea;
+  --primary-foreground: #141311;
+  --secondary: #242320;
+  --secondary-foreground: #f3f1ea;
+  --muted: #242320;
+  --muted-foreground: #a8a49a;
+  --accent: #2a2824;
+  --accent-foreground: #f3f1ea;
+  --destructive: #e08a8a;
+  --border: #34322c;
+  --input: #34322c;
+  --ring: #cfc9bd;
 }
 
 @theme inline {
@@ -65,6 +65,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --font-serif: Georgia, "Iowan Old Style", Palatino, "Palatino Linotype", serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -86,6 +87,11 @@
       Roboto,
       "Noto Sans",
       sans-serif;
+  }
+
+  h1 {
+    font-family: var(--font-serif);
+    font-weight: 500;
   }
 
   :focus-visible {
