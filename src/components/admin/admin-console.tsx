@@ -127,13 +127,7 @@ export function AdminConsole() {
     void patch({ contextTokenLimit, maxOutputTokens });
   }
 
-  function togglePolicy(field: "freeOnly" | "fallbackEnabled", next: boolean) {
-    if (field === "freeOnly" && !next) {
-      const ok = window.confirm(
-        "Turn off free-only mode? Paid models can then be selected. This is recorded.",
-      );
-      if (!ok) return;
-    }
+  function togglePolicy(field: "fallbackEnabled", next: boolean) {
     if (field === "fallbackEnabled" && next) {
       const ok = window.confirm(
         "Allow fallback to another provider? Conversation context may be sent there. This is recorded.",
@@ -174,20 +168,22 @@ export function AdminConsole() {
       ) : null}
 
       <section className="grid grid-cols-3 gap-3">
-        <Stat label="Free-only" value={settings ? (settings.freeOnly ? "On" : "Off") : "—"} />
+        <Stat label="Free-only" value="Always on" />
         <Stat label="Fallback" value={settings ? (settings.fallbackEnabled ? "On" : "Off") : "—"} />
         <Stat label="Models" value={String(models.length)} />
       </section>
 
       <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
         <h2 className="text-base font-medium">Routing</h2>
-        <PolicyRow
-          title="Free-only"
-          detail="When on, paid models stay closed."
-          on={settings?.freeOnly ?? true}
-          disabled={!settings || saving}
-          onToggle={(next) => togglePolicy("freeOnly", next)}
-        />
+        <div className="flex min-h-11 w-full items-center gap-4 rounded-md border border-border px-3 py-3">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">Free-only is always on</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">
+              Paid and unknown-price models stay closed. A key only unlocks verified free models.
+            </span>
+          </span>
+          <span className="text-xs text-muted-foreground">On</span>
+        </div>
         <PolicyRow
           title="Provider fallback"
           detail="May send context to a second provider. Needs consent."
